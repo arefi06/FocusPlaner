@@ -25,3 +25,7 @@ desktop.ini
 playwright-report
 test-results
 blob-report
+
+# архивы сборок — в релизы, не в git
+focus-planner-*.zip
+focus-planner-*.zip.sha256

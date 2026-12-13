@@ -33,10 +33,16 @@ export async function fetchDay(userId, day) {
   if (!supabase) return { ok: false, error: 'Supabase не настроен.' }
 
   const [dayResult, itemsResult] = await Promise.all([
-    supabase.from('plan_days').select(DAY_COLUMNS).eq('day', day).maybeSingle(),
+    supabase
+      .from('plan_days')
+      .select(DAY_COLUMNS)
+      .eq('user_id', userId)
+      .eq('day', day)
+      .maybeSingle(),
     supabase
       .from('plan_items')
       .select(ITEM_COLUMNS)
+      .eq('user_id', userId)
       .eq('day', day)
       .order('position', { ascending: true }),
   ])
@@ -65,8 +71,12 @@ export async function fetchAllDays(userId) {
   if (!supabase) return { ok: false, error: 'Supabase не настроен.' }
 
   const [daysResult, itemsResult] = await Promise.all([
-    supabase.from('plan_days').select(DAY_COLUMNS),
-    supabase.from('plan_items').select(ITEM_COLUMNS).order('position', { ascending: true }),
+    supabase.from('plan_days').select(DAY_COLUMNS).eq('user_id', userId),
+    supabase
+      .from('plan_items')
+      .select(ITEM_COLUMNS)
+      .eq('user_id', userId)
+      .order('position', { ascending: true }),
   ])
 
   if (daysResult.error) {
@@ -99,6 +109,7 @@ export async function hasAnyDays(userId) {
   const { count, error } = await supabase
     .from('plan_days')
     .select('day', { count: 'exact', head: true })
+    .eq('user_id', userId)
 
   if (error) return { ok: false, error: syncErrorMessage(error), raw: error }
   return { ok: true, hasDays: (count ?? 0) > 0 }

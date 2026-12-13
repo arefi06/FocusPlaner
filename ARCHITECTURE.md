@@ -323,7 +323,9 @@ dispatch → reducer → localStorage (кэш)
 - Офлайн — очередь в `localStorage`, повтор при `online`.
 - Конфликты — по дню побеждает более новый `updated_at` (LWW).
 - Слияние при входе — `MergePlanDialog`; перед перезаписью бэкап
-  `focus-planner.v1.pre-cloud.<timestamp>`.
+  `focus-planner.v1.pre-cloud.<timestamp>`. Бэкапы старше 7 дней удаляются при загрузке и
+  перед созданием нового; выход очищает все `focus-planner.*` (кроме `focus-planner.auth.*`):
+  гостевой план, кэши аккаунтов, маркеры и бэкапы.
 
 ### 9.5 Индикатор
 
@@ -340,9 +342,13 @@ dispatch → reducer → localStorage (кэш)
 | `service_role` | всё; только сервер/админ, никогда в браузере |
 | владелец проекта | Dashboard, SQL Editor, логи |
 
-Publishable key публичен по назначению; защита — RLS. Secret key не попадает ни в `.env.local`
-приложения, ни в бандл. Токен доступа хранится в `localStorage` браузера, поэтому XSS
-остаётся риском: CSP и гигиена зависимостей — отдельная задача.
+Publishable key публичен по назначению; защита — RLS плюс явный фильтр `user_id` в
+клиентских запросах. Secret key не попадает ни в `.env.local` приложения, ни в бандл;
+`pnpm check:secrets` проверяет `src`, `dist` и `VITE_*`. Токен доступа хранится в
+`localStorage` браузера, поэтому XSS остаётся риском: в сборке включены CSP и
+Referrer-Policy, но `frame-ancestors` через meta не работает — кликджекинг остаётся
+принятым риском. Общий origin `arefi06.github.io` означает, что другие project pages могут
+читать `focus-planner.auth.v2`; отдельный домен по решению владельца не вводится.
 
 ### 9.7 Соответствие v1
 
@@ -371,4 +377,5 @@ Publishable key публичен по назначению; защита — RLS
 - [PLAN-v1.10-selection-skip.md](./PLAN-v1.10-selection-skip.md) — согласованное поведение Selected и перехода после пропуска.
 - [PLAN-v1.11-mock-auth.md](./PLAN-v1.11-mock-auth.md) — демо-вход и его ограничения.
 - [PLAN-v1.22-supabase.md](./PLAN-v1.22-supabase.md) — облачная версия v2: решения, схема, этапы.
+- [PLAN-v1.27-security.md](./PLAN-v1.27-security.md) — аудит безопасности, CSP, фильтр `user_id`, очистка выхода.
 - [supabase/migrations/0001_init.sql](./supabase/migrations/0001_init.sql) — таблицы, RLS, `save_day`.

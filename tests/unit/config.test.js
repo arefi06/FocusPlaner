@@ -44,6 +44,17 @@ describe('R27. Сборка и конфигурация без секретов'
     )
   })
 
+  it('в собранном index.html есть CSP и Referrer-Policy', () => {
+    const file = path.join(root, 'dist', 'index.html')
+    if (!fs.existsSync(file)) return
+
+    const html = fs.readFileSync(file, 'utf8')
+    expect(html).toContain('Content-Security-Policy')
+    expect(html).toContain('strict-origin-when-cross-origin')
+    expect(html).toContain('script-src')
+    expect(html).toContain('font-src')
+  })
+
   it('в исходниках и dist нет секретного ключа sb_secret_', () => {
     const sourceFiles = walk(path.join(root, 'src')).filter((file) =>
       /\.(js|jsx|css|html)$/.test(file),

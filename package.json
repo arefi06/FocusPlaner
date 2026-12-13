@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "playwright test",
-    "test:smoke:ui": "playwright test --ui"
+    "test:smoke:ui": "playwright test --ui",
+    "check:secrets": "node scripts/check-secrets.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

@@ -26,6 +26,7 @@ jobs:
           node-version: 24.21.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm check:secrets
       - run: pnpm test
 
   build:
@@ -71,6 +72,12 @@ jobs:
             echo "::error::В dist найден реальный секретный ключ Supabase (sb_secret_…)"
             exit 1
           fi
+      - name: Проверить CSP в собранном index.html
+        run: |
+          grep -q 'Content-Security-Policy' dist/index.html
+          grep -q 'strict-origin-when-cross-origin' dist/index.html
+      - name: Проверить секреты в исходниках и сборке
+        run: pnpm check:secrets
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:

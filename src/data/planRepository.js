@@ -1,10 +1,12 @@
 import { STORAGE_KEY } from '../constants'
 import {
   backupKey,
+  clearAppState,
   clearState,
   createEmptyDay,
   loadState,
   markLinked,
+  pruneBackups,
   saveState,
   userCacheKey,
 } from '../storage'
@@ -48,9 +50,10 @@ export function saveUserCache(userId, doc) {
   saveState(doc, userCacheKey(userId))
 }
 
-export function clearLocal(userId) {
-  clearState(STORAGE_KEY)
-  if (userId) clearState(userCacheKey(userId))
+// Полный выход: удаляем данные плана всех аккаунтов на этом устройстве,
+// включая резервные копии. Серверные данные и токен Supabase не затрагиваются.
+export function clearLocal() {
+  clearAppState()
 }
 
 export function countDays(days) {
@@ -65,6 +68,7 @@ export function countItems(days) {
 }
 
 export async function bootstrap({ userId, day }) {
+  pruneBackups()
   const guest = loadGuestDoc()
 
   if (!userId) {
@@ -183,6 +187,7 @@ export async function bootstrap({ userId, day }) {
 
 export async function applyMerge({ userId, choice, merge }) {
   const guest = loadGuestDoc()
+  pruneBackups()
   if (guest) saveState(guest, backupKey())
 
   if (choice === 'cloud') {

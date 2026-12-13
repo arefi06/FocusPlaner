@@ -14,8 +14,8 @@ Focus Planner — веб-приложение для планирования р
   (актуальная — 22), YAML-токены, разделы Components и Do's/Don'ts. В шапке стоит
   `version: alpha`, но документ применён и обязателен.
 - Последний по номеру `PLAN-v1.*` (сейчас
-  [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md)) — согласованное
-  поведение. Старые `PLAN-v1.1…v1.25` — исторические отчёты, их не переписывать.
+  [PLAN-v1.27-security.md](./PLAN-v1.27-security.md)) — согласованное
+  поведение. Старые `PLAN-v1.1…v1.26` — исторические отчёты, их не переписывать.
 - Для изменений логики читать `src/App.jsx`, `src/hooks/useDayPlan.js`,
   `src/hooks/useSessionTimer.js`, `src/storage.js`, `src/constants.js`; для v2 —
   `src/lib/supabase.js`, `src/hooks/useAuth.js`, `src/data/*` (реализованы).
@@ -34,6 +34,7 @@ $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 & $node "node_modules\vite\bin\vite.js" build     # dist/
 & $node "node_modules\vite\bin\vite.js" preview   # http://127.0.0.1:4173
 & $node "node_modules\vitest\vitest.mjs" run      # тесты
+& $node "scripts\check-secrets.mjs"              # секреты в src/dist/VITE_*
 & $node "node_modules\@playwright\test\cli.js" test  # Playwright smoke
 ```
 
@@ -84,18 +85,27 @@ $env:BASE_PATH = '/FocusPlaner/'
   `@supabase/supabase-js` (2.120.0) установлен; `package.json` и `pnpm-lock.yaml` обновлены.
 - **v2, вход:** по ссылке из письма (magic link) и через Google. Ссылка — `signInWithOtp`,
   Google — `signInWithOAuth({ provider: 'google' })`, оба на `detectSessionInUrl`, поток
-  `implicit`; кода и `CodeInput` нет. В Supabase должны быть заданы Site URL и
-  Redirect URLs приложения (`http://localhost:5173` и
-  `https://arefi06.github.io/FocusPlaner/`), шаблоны — стандартные с
-  `{{ .ConfirmationURL }}`; правка шаблонов не требуется. Для доставки нужен рабочий SMTP:
-  встроенный отправляет только адресам Team (2 письма в час), для остальных — свой SMTP.
-  Free-tier ограничение на правку шаблонов без своего SMTP на вход по ссылке не влияет.
+  `implicit`; кода и `CodeInput` нет. В Supabase Site URL — прод
+  `https://arefi06.github.io/FocusPlaner/`; Redirect URLs — точные адреса, **без wildcard**:
+  прод, `http://localhost:5173`, `http://127.0.0.1:5173`, при необходимости `:4173`.
+  Шаблоны — стандартные с `{{ .ConfirmationURL }}`; правка шаблонов не требуется. Для
+  внешних оценщиков основной вход — Google с **Published** consent screen; встроенный SMTP
+  отправляет только адресам Team (2 письма в час), поэтому почтовый вход для остальных не
+  работает до подключения своего SMTP.
 - **v2, Google:** провайдер включён в Supabase (Client ID и Secret из Google Cloud);
-  Authorized redirect URI в Google Cloud — `https://<project-ref>.supabase.co/auth/v1/callback`,
-  Redirect URLs в Supabase — адрес приложения. Кнопка «Продолжить с Google» стоит только в
+  Authorized redirect URI в Google Cloud — `https://<project-ref>.supabase.co/auth/v1/callback`;
+  consent screen опубликован (не Testing), иначе внешние адреса не войдут. Redirect URLs в
+  Supabase — те же точные адреса приложения. Кнопка «Продолжить с Google» стоит только в
   карточке входа, вторичная, с официальным логотипом 18 px; при отмене Google открывается
   вход с сообщением «Вход отменён…». Ошибки `provider is not enabled` и
   `redirect_uri_mismatch` переводятся на русский в `src/auth/errors.js`.
+- **v2, защита клиента:** в `dist/index.html` Vite-плагин `securityMeta` вставляет CSP
+  (`default-src 'self'`, `script-src 'self'`, `connect-src` только self и `*.supabase.co`,
+  `font-src` с `data:` для инлайновых шрифтов) и Referrer-Policy; в dev CSP нет из-за
+  inline-скриптов Vite. `pnpm check:secrets` проверяет `src`, `supabase`, `dist` и `VITE_*`
+  на `sb_secret_…`, `service_role` JWT и `SUPABASE_SERVICE_ROLE_KEY`. Выход очищает все
+  `focus-planner.*`, кроме `focus-planner.auth.*`, включая `pre-cloud`-бэкапы; бэкапы старше
+  7 дней удаляются при загрузке и перед слиянием.
 
 ## 3. Особенности проекта
 
@@ -175,8 +185,9 @@ src/
   `activeDate` не хранится, день считается локально; `order` → `position`; `updatedAt` →
   серверный `updated_at`.
 - **v2:** при входе с непустым облаком — диалог слияния; «Оставить в аккаунте» — вариант по
-  умолчанию, «Перенести с устройства» — с подтверждением и бэкапом. Выход удаляет локальный
-  кэш, серверные данные остаются.
+  умолчанию, «Перенести с устройства» — с подтверждением и бэкапом. Выход удаляет все
+  локальные данные плана (гость, кэши, `pre-cloud`-бэкапы) и токены, серверные данные
+  остаются; бэкапы старше 7 дней чистятся.
 - **v2:** `spentSec` ограничивается при любом изменении пункта, включая уменьшение
   `durationMin`; название — не длиннее 200 символов в UI, нормализации и БД.
 - **v2:** демо-вход v1.11 удалён; ключ `focus-planner.demo-auth.v1` больше не используется.
@@ -335,7 +346,8 @@ src/
     «Аккаунт» показывает способ «Google», reload сохраняет сессию; отмена Google даёт
     «Вход отменён…»; провайдер и redirect URI настроены в Supabase и Google Cloud;
   - изоляция: A не читает и не меняет B, `anon` получает `permission denied`, `save_day`
-    без JWT — ошибка;
+    без JWT — ошибка; `fetchDay`/`fetchAllDays`/`hasAnyDays` фильтруют `user_id`
+    (unit-тесты в `tests/data/planRemote.test.js`);
   - план, порядок и статусы совпадают после reload и на втором устройстве;
   - гость → вход: пустое облако — автоперенос, непустое — диалог, все три варианта,
     Escape = «оставить в аккаунте», бэкап существует;
@@ -345,17 +357,21 @@ src/
   - `spentSec`: 50 мин отработано, длительность уменьшена до 25 → сразу 1500 секунд;
     REST с `spent_sec = 3000` отклоняется;
   - название 201 символ блокируется в UI и отклоняется REST-ом;
+  - выход: в localStorage не остаётся данных плана (`focus-planner.*`, кроме
+    `focus-planner.auth.*`), включая `pre-cloud`-бэкапы; бэкапы старше 7 дней удаляются;
+  - CSP: `dist/index.html` содержит CSP и Referrer-Policy, smoke без CSP-ошибок, шрифты и
+    вход работают; `frame-ancestors` через meta не работает — кликджекинг принят как риск;
   - `vite build` без ошибок, консоль чистая, в `dist/` нет реального ключа
     `sb_secret_…`/`service_role`; литерал `sb_secret_` из `@supabase/supabase-js`
-    не считается ключом.
+    не считается ключом; `pnpm check:secrets` зелёный.
 
 ## 5. Какие документы обновлять
 
-- При изменении поведения или визуала — новый `PLAN-v1.26-*.md` (следующий свободный
+- При изменении поведения или визуала — новый `PLAN-v1.27-*.md` (следующий свободный
   номер): задача, решение, изменённые файлы, проверки, что осталось вручную. Старые планы
   не переписывать.
 - [PRD.md](./PRD.md) — затронутые §3/§5/§7/§8, статус в первой строке, §10 для v2 и разделы
-  «План v1.22», «План v1.23», «План v1.24», «План v1.25».
+  «План v1.22», «План v1.23», «План v1.24», «План v1.25», «План v1.26», «План v1.27».
 - [DESIGN.md](./DESIGN.md) — новая ревизия в начале, затронутые разделы/YAML/Do's/Don'ts
   и `description` в шапке — только при визуальных изменениях.
 - [supabase/migrations/0001_init.sql](./supabase/migrations/0001_init.sql) — при изменении

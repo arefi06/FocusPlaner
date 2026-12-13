@@ -70,19 +70,32 @@ beforeEach(() => {
 })
 
 describe('R13. Кэш разделён по пользователям', () => {
-  it('A и B не читают кэш друг друга, clearLocal удаляет только свои ключи', () => {
+  it('A и B не читают кэш друг друга', () => {
     saveUserCache('user-a', doc('A'))
     saveUserCache('user-b', doc('B'))
     saveState(doc('Гость'), STORAGE_KEY)
 
     expect(loadUserCache('user-a').days[DAY].items[0].title).toBe('A')
     expect(loadUserCache('user-b').days[DAY].items[0].title).toBe('B')
+    expect(loadState(STORAGE_KEY).days[DAY].items[0].title).toBe('Гость')
+  })
 
-    clearLocal('user-a')
+  it('clearLocal удаляет кэши, гостя и бэкапы, но не токен Supabase', () => {
+    saveUserCache('user-a', doc('A'))
+    saveUserCache('user-b', doc('B'))
+    saveState(doc('Гость'), STORAGE_KEY)
+    saveState(doc('Копия'), 'focus-planner.v1.pre-cloud.1700000000000')
+    localStorage.setItem('focus-planner.auth.v2', '{"access_token":"token"}')
+    localStorage.setItem('focus-planner.v2.user-a.linked', '1')
+
+    clearLocal()
 
     expect(loadUserCache('user-a')).toBeNull()
+    expect(loadUserCache('user-b')).toBeNull()
     expect(loadState(STORAGE_KEY)).toBeNull()
-    expect(loadUserCache('user-b').days[DAY].items[0].title).toBe('B')
+    expect(localStorage.getItem('focus-planner.v1.pre-cloud.1700000000000')).toBeNull()
+    expect(localStorage.getItem('focus-planner.v2.user-a.linked')).toBeNull()
+    expect(localStorage.getItem('focus-planner.auth.v2')).toBe('{"access_token":"token"}')
   })
 })
 

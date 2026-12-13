@@ -24,11 +24,20 @@ Focus Planner входит по ссылке из письма (magic link): `si
 
 **Authentication → URL Configuration**:
 
-- **Site URL**: `http://localhost:5173` (для разработки).
-- **Redirect URLs**: `http://localhost:5173`, `http://127.0.0.1:5173`,
-  при необходимости `http://localhost:4173` для `vite preview`.
+- **Site URL**: `https://arefi06.github.io/FocusPlaner/` (прод).
+- **Redirect URLs** — точные адреса, без wildcard:
+  - `https://arefi06.github.io/FocusPlaner/`
+  - `http://localhost:5173`
+  - `http://127.0.0.1:5173`
+  - `http://localhost:4173` и `http://127.0.0.1:4173` — для `vite preview`.
 
-Если адрес не разрешён, Supabase подставит Site URL, и ссылка может открыть не тот порт.
+Если адрес не разрешён, Supabase подставит Site URL, и ссылка может открыть не тот адрес.
+С `implicit`-потоком токены возвращаются в hash, поэтому широкий wildcard в Redirect URLs
+опасен: токены можно увести на чужой сайт.
+
+Для оценки без своего SMTP основной вход — Google: consent screen должен быть **Published**
+(не Testing), иначе внешние адреса не войдут. Встроенный SMTP отправляет письма только
+адресам Team и около 2 писем в час.
 
 ## Свой SMTP (для доставки)
 

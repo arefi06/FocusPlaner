@@ -3,11 +3,13 @@ import { STORAGE_KEY } from '../../src/constants.js'
 import {
   backupKey,
   clampDuration,
+  clearAppState,
   createId,
   isUuid,
   linkedKey,
   loadState,
   normalizeDay,
+  pruneBackups,
   saveState,
   userCacheKey,
 } from '../../src/storage.js'
@@ -222,5 +224,39 @@ describe('B14. Ключи кэша и бэкапа разделены', () => {
     expect(linkedKey('user-a')).toBe('focus-planner.v2.user-a.linked')
     expect(linkedKey('user-a')).not.toBe(userCacheKey('user-a'))
     expect(backupKey()).toMatch(/^focus-planner\.v1\.pre-cloud\.\d+$/)
+  })
+})
+
+describe('B15. Выход не оставляет данные плана на устройстве', () => {
+  it('clearAppState удаляет гостя, кэши, маркеры и бэкапы, но не токен', () => {
+    saveState({ version: 1, activeDate: DAY, days: {} }, STORAGE_KEY)
+    saveState({ version: 1, activeDate: DAY, days: {} }, userCacheKey('user-a'))
+    saveState({ version: 1, activeDate: DAY, days: {} }, userCacheKey('user-b'))
+    saveState({ version: 1, activeDate: DAY, days: {} }, 'focus-planner.v1.pre-cloud.1')
+    localStorage.setItem('focus-planner.v2.user-a.linked', '1')
+    localStorage.setItem('focus-planner.auth.v2', '{"access_token":"token"}')
+
+    expect(clearAppState()).toBe(true)
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem(userCacheKey('user-a'))).toBeNull()
+    expect(localStorage.getItem(userCacheKey('user-b'))).toBeNull()
+    expect(localStorage.getItem('focus-planner.v1.pre-cloud.1')).toBeNull()
+    expect(localStorage.getItem('focus-planner.v2.user-a.linked')).toBeNull()
+    expect(localStorage.getItem('focus-planner.auth.v2')).toBe('{"access_token":"token"}')
+  })
+
+  it('pruneBackups удаляет старые и битые копии, свежую оставляет', () => {
+    const now = 1_800_000_000_000
+    const day = 24 * 60 * 60 * 1000
+    saveState({ version: 1, days: {} }, `focus-planner.v1.pre-cloud.${now - 8 * day}`)
+    saveState({ version: 1, days: {} }, `focus-planner.v1.pre-cloud.${now - 1 * day}`)
+    localStorage.setItem('focus-planner.v1.pre-cloud.broken', '{}')
+
+    expect(pruneBackups(7 * day, now)).toBe(2)
+
+    expect(localStorage.getItem(`focus-planner.v1.pre-cloud.${now - 8 * day}`)).toBeNull()
+    expect(localStorage.getItem('focus-planner.v1.pre-cloud.broken')).toBeNull()
+    expect(localStorage.getItem(`focus-planner.v1.pre-cloud.${now - 1 * day}`)).not.toBeNull()
   })
 })

@@ -15,6 +15,17 @@ const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+// Ключи, которые принадлежат данным плана (гость, кэши, бэкапы, старый демо-вход).
+// Токен Supabase (`focus-planner.auth.*`) сюда не входит: им управляет библиотека.
+const APP_STATE_PREFIXES = [
+  'focus-planner.v1',
+  'focus-planner.v2.',
+  'focus-planner.demo-auth.',
+]
+const AUTH_STATE_PREFIX = 'focus-planner.auth.'
+const BACKUP_KEY_PREFIX = 'focus-planner.v1.pre-cloud.'
+const BACKUP_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
 function randomUuid() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID()
 
@@ -50,7 +61,7 @@ export function linkedKey(userId) {
 }
 
 export function backupKey() {
-  return `focus-planner.v1.pre-cloud.${Date.now()}`
+  return `${BACKUP_KEY_PREFIX}${Date.now()}`
 }
 
 export function clampDuration(value) {
@@ -132,6 +143,47 @@ export function clearState(key = STORAGE_KEY) {
     return true
   } catch {
     return false
+  }
+}
+
+// Выход из аккаунта: убираем гостевой план, кэши всех пользователей, маркеры и
+// резервные копии. Токен Supabase не трогаем — его удаляет auth.signOut().
+export function clearAppState() {
+  try {
+    if (typeof localStorage === 'undefined') return false
+    const keys = []
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (!key || key.startsWith(AUTH_STATE_PREFIX)) continue
+      if (APP_STATE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+        keys.push(key)
+      }
+    }
+    for (const key of keys) localStorage.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// Бэкапы перед слиянием живут ограниченное время, чтобы в браузере не копились
+// названия планов. Битые/устаревшие ключи удаляются.
+export function pruneBackups(maxAgeMs = BACKUP_TTL_MS, now = Date.now()) {
+  try {
+    if (typeof localStorage === 'undefined') return 0
+    const expired = []
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index)
+      if (!key || !key.startsWith(BACKUP_KEY_PREFIX)) continue
+      const createdAt = Number(key.slice(BACKUP_KEY_PREFIX.length))
+      if (!Number.isFinite(createdAt) || now - createdAt > maxAgeMs) {
+        expired.push(key)
+      }
+    }
+    for (const key of expired) localStorage.removeItem(key)
+    return expired.length
+  } catch {
+    return 0
   }
 }
 
