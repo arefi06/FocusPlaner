@@ -14,8 +14,8 @@ Focus Planner — веб-приложение для планирования р
   (актуальная — 22), YAML-токены, разделы Components и Do's/Don'ts. В шапке стоит
   `version: alpha`, но документ применён и обязателен.
 - Последний по номеру `PLAN-v1.*` (сейчас
-  [PLAN-v1.25-google-oauth.md](./PLAN-v1.25-google-oauth.md)) — согласованное
-  поведение. Старые `PLAN-v1.1…v1.24` — исторические отчёты, их не переписывать.
+  [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md)) — согласованное
+  поведение. Старые `PLAN-v1.1…v1.25` — исторические отчёты, их не переписывать.
 - Для изменений логики читать `src/App.jsx`, `src/hooks/useDayPlan.js`,
   `src/hooks/useSessionTimer.js`, `src/storage.js`, `src/constants.js`; для v2 —
   `src/lib/supabase.js`, `src/hooks/useAuth.js`, `src/data/*` (реализованы).
@@ -23,16 +23,25 @@ Focus Planner — веб-приложение для планирования р
 
 ## 2. Запуск и окружение
 
-Node и pnpm не в системном PATH, npm и git отсутствуют. Команды — из корня проекта:
+Node и pnpm не в системном PATH, npm отсутствует. Команды — из корня проекта:
 
 ```powershell
 $node = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"
 $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs"
 
-& $node $pnpm install --node-linker=hoisted    # только если менялись зависимости
-& $node "node_modules\vite\bin\vite.js" dev     # http://127.0.0.1:5173
-& $node "node_modules\vite\bin\vite.js" build   # dist/
-& $node "node_modules\vite\bin\vite.js" preview # http://127.0.0.1:4173
+& $node $pnpm install --node-linker=hoisted      # только если менялись зависимости
+& $node "node_modules\vite\bin\vite.js" dev       # http://127.0.0.1:5173
+& $node "node_modules\vite\bin\vite.js" build     # dist/
+& $node "node_modules\vite\bin\vite.js" preview   # http://127.0.0.1:4173
+& $node "node_modules\vitest\vitest.mjs" run      # тесты
+```
+
+Для проверки пути GitHub Pages сборку и preview запускать с `BASE_PATH`:
+
+```powershell
+$env:BASE_PATH = '/FocusPlaner/'
+& $node "node_modules\vite\bin\vite.js" build
+& $node "node_modules\vite\bin\vite.js" preview   # http://127.0.0.1:4173/FocusPlaner/
 ```
 
 - `pnpm run dev` / `pnpm run build` внутри DSH не работают: дочерний процесс не находит
@@ -48,6 +57,12 @@ $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 - Сетевой доступ из PowerShell/curl может не работать (TLS); Node и pnpm при этом ходят
   в реестр нормально.
 - Версии: Node 24.21.0, pnpm 11.28.5, Vite 8.3.6.
+- **CI/CD:** `.github/workflows/ci.yml`. В pull request запускаются `test` (Vitest) и
+  `build` (Vite + проверка base path и отсутствия `sb_secret_`); при push в `main` после
+  них — `deploy` в GitHub Pages. Сайт: `https://arefi06.github.io/FocusPlaner/`, сборка
+  с `BASE_PATH=/FocusPlaner/`. Нужны включённый Pages (Source: GitHub Actions) и секреты
+  Actions `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; service role не добавлять.
+  Подробности и ручные настройки — [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md).
 - **v2, Supabase:** URL и publishable key лежат в `.env.local` (в `.gitignore`):
   `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Secret key (`sb_secret_…`) в проект
   не добавлять. Схема и RLS — `supabase/migrations/0001_init.sql`, применяется вручную в
@@ -61,7 +76,8 @@ $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 - **v2, вход:** по ссылке из письма (magic link) и через Google. Ссылка — `signInWithOtp`,
   Google — `signInWithOAuth({ provider: 'google' })`, оба на `detectSessionInUrl`, поток
   `implicit`; кода и `CodeInput` нет. В Supabase должны быть заданы Site URL и
-  Redirect URLs приложения (`http://localhost:5173`), шаблоны — стандартные с
+  Redirect URLs приложения (`http://localhost:5173` и
+  `https://arefi06.github.io/FocusPlaner/`), шаблоны — стандартные с
   `{{ .ConfirmationURL }}`; правка шаблонов не требуется. Для доставки нужен рабочий SMTP:
   встроенный отправляет только адресам Team (2 письма в час), для остальных — свой SMTP.
   Free-tier ограничение на правку шаблонов без своего SMTP на вход по ссылке не влияет.
@@ -221,9 +237,11 @@ src/
 
 ### Ограничения
 
-- Тестового фреймворка нет; тесты сейчас не пишем.
-- Git не инициализирован. Перед рискованными правками — копия в `.tmp-*` (исключено
-  в `.gitignore`). `.tmp-*` — артефакты проверок, не часть приложения.
+- Тесты — Vitest + jsdom + Testing Library в `tests/`, запуск — `vitest run`; набор
+  должен оставаться зелёным. Playwright и smoke пока не добавлены.
+- Git инициализирован, remote — `arefi06/FocusPlaner`, рабочая ветка — `main`. Перед
+  рискованными правками — копия в `.tmp-*` (исключено в `.gitignore`). `.tmp-*` —
+  артефакты проверок, не часть приложения.
 
 ## 4. Проверки после доработки
 
@@ -315,7 +333,7 @@ src/
 
 ## 5. Какие документы обновлять
 
-- При изменении поведения или визуала — новый `PLAN-v1.25-*.md` (следующий свободный
+- При изменении поведения или визуала — новый `PLAN-v1.26-*.md` (следующий свободный
   номер): задача, решение, изменённые файлы, проверки, что осталось вручную. Старые планы
   не переписывать.
 - [PRD.md](./PRD.md) — затронутые §3/§5/§7/§8, статус в первой строке, §10 для v2 и разделы

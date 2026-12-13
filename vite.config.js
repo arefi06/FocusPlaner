@@ -3,7 +3,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+// На GitHub Pages проект живёт по адресу /FocusPlaner/, поэтому base
+// задаётся снаружи. Локально и в preview по умолчанию остаётся корень.
+const base = process.env.BASE_PATH || '/'
+
 export default defineConfig({
+  base,
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

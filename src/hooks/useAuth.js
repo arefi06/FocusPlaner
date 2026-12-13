@@ -4,6 +4,13 @@ import { authErrorMessage } from '../auth/errors'
 
 const normalizeEmail = (value) => String(value ?? '').trim().toLowerCase()
 
+// window.location.origin не содержит путь /FocusPlaner/ на GitHub Pages,
+// поэтому возврат после письма или Google строим от BASE_URL сборки.
+function getRedirectTo() {
+  if (typeof window === 'undefined') return undefined
+  return new URL(import.meta.env.BASE_URL, window.location.origin).href
+}
+
 function mapUser(user) {
   if (!user) return null
   const metadata = user.user_metadata ?? {}
@@ -62,8 +69,7 @@ export function useAuth() {
     }
 
     const normalized = normalizeEmail(email)
-    const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined
+    const redirectTo = getRedirectTo()
 
     try {
       const { error: sendError } = await supabase.auth.signInWithOtp({
@@ -86,8 +92,7 @@ export function useAuth() {
       return { ok: false, error: 'Supabase не настроен: добавьте ключи в .env.local.' }
     }
 
-    const redirectTo =
-      typeof window !== 'undefined' ? window.location.origin : undefined
+    const redirectTo = getRedirectTo()
 
     try {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({

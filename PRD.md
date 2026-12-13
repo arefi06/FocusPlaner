@@ -316,7 +316,8 @@
 - Клиент — `@supabase/supabase-js`, только publishable key из `.env.local`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`.
 - Серверная логика — Postgres: таблицы, RLS, триггеры и RPC `save_day`; Edge Functions для v2 не нужны.
 - Настройки проекта: email-провайдер включён, подтверждение email; шаблоны Supabase стандартные — в них ссылка `{{ .ConfirmationURL }}`, править шаблоны для входа не нужно. Site URL и Redirect URLs указывают на приложение (`http://localhost:5173`). Для реальных писем — свой SMTP; встроенный отправляет только адресам команды и не больше 2 писем в час. Ограничение free-плана на правку шаблонов без своего SMTP на вход по ссылке не влияет.
-- Google-провайдер включён в Supabase (Authentication → Providers → Google, Client ID и Secret из Google Cloud); в Google Cloud Authorized redirect URI — `https://<project-ref>.supabase.co/auth/v1/callback`, в Supabase Redirect URLs — адрес приложения (`http://localhost:5173`, `http://127.0.0.1:5173`). OAuth идёт в `implicit`-потоке вместе с входом по ссылке: токены возвращаются в hash, `detectSessionInUrl` создаёт сессию.
+- Google-провайдер включён в Supabase (Authentication → Providers → Google, Client ID и Secret из Google Cloud); в Google Cloud Authorized redirect URI — `https://<project-ref>.supabase.co/auth/v1/callback`, в Supabase Redirect URLs — адрес приложения (`http://localhost:5173`, `http://127.0.0.1:5173`, `https://arefi06.github.io/FocusPlaner/`). OAuth идёт в `implicit`-потоке вместе с входом по ссылке: токены возвращаются в hash, `detectSessionInUrl` создаёт сессию.
+- Публикация — GitHub Pages: `https://arefi06.github.io/FocusPlaner/`. Сборка запускается с `BASE_PATH=/FocusPlaner/`, папка — `dist/`, деплой из Actions; проверки и порядок описаны в [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md).
 - Схема и политики — [supabase/migrations/0001_init.sql](./supabase/migrations/0001_init.sql).
 
 ### 10.6 Проверки v2

@@ -119,7 +119,7 @@ describe('R21. sendLink, Google и signOut передают правильные
       email: 'a@b.c',
       options: {
         shouldCreateUser: true,
-        emailRedirectTo: window.location.origin,
+        emailRedirectTo: new URL('/', window.location.origin).href,
       },
     })
   })
@@ -159,7 +159,7 @@ describe('R21. sendLink, Google и signOut передают правильные
     expect(auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: {
-        redirectTo: window.location.origin,
+        redirectTo: new URL('/', window.location.origin).href,
         queryParams: { prompt: 'select_account' },
       },
     })
