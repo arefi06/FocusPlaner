@@ -27,7 +27,8 @@
     `id-token: write`.
   - `build` до сборки отклоняет `sb_secret_`/`service_role` в значениях secrets,
     чтобы ключ не попал в `dist`; после сборки проверяет, что в `dist/index.html` есть
-    `/FocusPlaner/assets/`, а в `dist` нет `sb_secret_`.
+    `/FocusPlaner/assets/`, а в `dist` нет реального ключа `sb_secret_…`. Литерал
+    `sb_secret_` внутри `@supabase/supabase-js` — не ключ и не считается ошибкой.
 - **Секреты:** `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` — только имена;
   значения хранятся в GitHub Actions secrets и в логи не выводятся. `service_role`
   не добавляется.
@@ -48,7 +49,8 @@
 - `dist/index.html`: скрипт и стили ссылаются на `/FocusPlaner/assets/…`.
 - CSS: шрифты отдаются по `/FocusPlaner/assets/…`, внешних CDN нет.
 - `vite preview` с тем же `BASE_PATH`: `/FocusPlaner/`, JS, CSS и woff2 — HTTP 200.
-- В `dist` нет `sb_secret_` и `service_role`.
+- В `dist` нет реального ключа `sb_secret_…` и `service_role`; литерал `sb_secret_`
+  из библиотеки Supabase не считается ключом.
 - Workflow локально не запускался: для первого прогона нужен push.
 
 ## Что осталось вручную

@@ -58,7 +58,8 @@ $env:BASE_PATH = '/FocusPlaner/'
   в реестр нормально.
 - Версии: Node 24.21.0, pnpm 11.28.5, Vite 8.3.6.
 - **CI/CD:** `.github/workflows/ci.yml`. В pull request запускаются `test` (Vitest) и
-  `build` (Vite + проверка base path и отсутствия `sb_secret_`); при push в `main` после
+  `build` (Vite + проверка base path и отсутствия реального ключа `sb_secret_…`;
+  литерал из `@supabase/supabase-js` не считается); при push в `main` после
   них — `deploy` в GitHub Pages. Сайт: `https://arefi06.github.io/FocusPlaner/`, сборка
   с `BASE_PATH=/FocusPlaner/`. Нужны включённый Pages (Source: GitHub Actions) и секреты
   Actions `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; service role не добавлять.
@@ -329,7 +330,9 @@ src/
   - `spentSec`: 50 мин отработано, длительность уменьшена до 25 → сразу 1500 секунд;
     REST с `spent_sec = 3000` отклоняется;
   - название 201 символ блокируется в UI и отклоняется REST-ом;
-  - `vite build` без ошибок, консоль чистая, в `dist/` нет `sb_secret`/`service_role`.
+  - `vite build` без ошибок, консоль чистая, в `dist/` нет реального ключа
+    `sb_secret_…`/`service_role`; литерал `sb_secret_` из `@supabase/supabase-js`
+    не считается ключом.
 
 ## 5. Какие документы обновлять
 
