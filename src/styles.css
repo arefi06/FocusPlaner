@@ -841,7 +841,7 @@ button:not(:disabled) {
   }
 }
 
-/* Демо-вход: только UI-имитация, не настоящая аутентификация. */
+/* Вход: кнопка в шапке, меню аккаунта и оверлей. */
 
 .auth-entry {
   display: inline-flex;
@@ -1089,35 +1089,6 @@ button:not(:disabled) {
   }
 }
 
-.auth-demo {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border-radius: var(--fp-radius-md);
-  background: var(--fp-color-partial-soft);
-  color: var(--fp-color-partial-ink);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.auth-demo svg {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-.auth-demo p {
-  margin: 0;
-}
-
-.auth-demo strong {
-  font-weight: 700;
-}
-
 .auth-title {
   margin: 0;
   font-size: 26px;
@@ -1136,6 +1107,20 @@ button:not(:disabled) {
 
 .auth-email-line {
   overflow-wrap: anywhere;
+}
+
+.auth-sso {
+  margin-top: 20px;
+}
+
+.auth-google {
+  width: 100%;
+  height: 44px;
+  gap: 10px;
+}
+
+.auth-sso-error {
+  margin-top: 12px;
 }
 
 .auth-form {
@@ -1239,64 +1224,6 @@ button:not(:disabled) {
 .auth-resend {
   align-self: center;
   text-align: center;
-}
-
-.auth-google-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-}
-
-.auth-google-account {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  min-height: 52px;
-  padding: 10px 12px;
-  border: 1px solid var(--fp-color-border);
-  border-radius: var(--fp-radius-md);
-  background: var(--fp-color-surface);
-  color: var(--fp-color-ink);
-  text-align: left;
-  outline: none;
-  transition: background-color 150ms ease-out, border-color 150ms ease-out;
-}
-
-.auth-google-account:hover:not(:disabled) {
-  background: var(--fp-color-surface-sunken);
-}
-
-.auth-google-account:focus-visible {
-  outline: 2px solid var(--fp-color-focus);
-  outline-offset: 2px;
-}
-
-.auth-google-account:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.auth-google-name {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.auth-google-email {
-  color: var(--fp-color-ink-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-
-.auth-google-cancel {
-  width: 100%;
-  margin-top: 12px;
-  justify-content: center;
 }
 
 .app-toast {

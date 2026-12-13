@@ -11,11 +11,11 @@ Focus Planner — веб-приложение для планирования р
   §5 что не входит, §6 схема `localStorage`, §8 приёмка, §10 облачная версия v2. §7 —
   актуальный стек и механизмы; историческое описание v1 заменено 2026-11-20.
 - [DESIGN.md](./DESIGN.md) — источник истины по визуалу: ревизии в начале файла
-  (актуальная — 21), YAML-токены, разделы Components и Do's/Don'ts. В шапке стоит
+  (актуальная — 22), YAML-токены, разделы Components и Do's/Don'ts. В шапке стоит
   `version: alpha`, но документ применён и обязателен.
 - Последний по номеру `PLAN-v1.*` (сейчас
-  [PLAN-v1.23-magic-link.md](./PLAN-v1.23-magic-link.md)) — согласованное
-  поведение. Старые `PLAN-v1.1…v1.22` — исторические отчёты, их не переписывать.
+  [PLAN-v1.25-google-oauth.md](./PLAN-v1.25-google-oauth.md)) — согласованное
+  поведение. Старые `PLAN-v1.1…v1.24` — исторические отчёты, их не переписывать.
 - Для изменений логики читать `src/App.jsx`, `src/hooks/useDayPlan.js`,
   `src/hooks/useSessionTimer.js`, `src/storage.js`, `src/constants.js`; для v2 —
   `src/lib/supabase.js`, `src/hooks/useAuth.js`, `src/data/*` (реализованы).
@@ -53,13 +53,24 @@ $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
   не добавлять. Схема и RLS — `supabase/migrations/0001_init.sql`, применяется вручную в
   SQL Editor и **не идемпотентна**: повторный запуск упадёт на существующих объектах.
   Порядок сброса — в [PLAN-v1.22-supabase.md](./PLAN-v1.22-supabase.md).
+  Сразу после неё применяется `supabase/migrations/0002_grants.sql` (идемпотентна):
+  явные права роли `authenticated` на `plan_days`, `plan_items`, `profiles` и `save_day`.
+  Без 0002 после входа любой запрос падает с `42501 permission denied for table plan_days`
+  и план не сохраняется — «Не сохранено».
   `@supabase/supabase-js` (2.120.0) установлен; `package.json` и `pnpm-lock.yaml` обновлены.
-- **v2, вход:** только по ссылке из письма (magic link): `signInWithOtp` + `detectSessionInUrl`,
-  поток `implicit`, кода и `CodeInput` нет. В Supabase должны быть заданы Site URL и
+- **v2, вход:** по ссылке из письма (magic link) и через Google. Ссылка — `signInWithOtp`,
+  Google — `signInWithOAuth({ provider: 'google' })`, оба на `detectSessionInUrl`, поток
+  `implicit`; кода и `CodeInput` нет. В Supabase должны быть заданы Site URL и
   Redirect URLs приложения (`http://localhost:5173`), шаблоны — стандартные с
   `{{ .ConfirmationURL }}`; правка шаблонов не требуется. Для доставки нужен рабочий SMTP:
   встроенный отправляет только адресам Team (2 письма в час), для остальных — свой SMTP.
   Free-tier ограничение на правку шаблонов без своего SMTP на вход по ссылке не влияет.
+- **v2, Google:** провайдер включён в Supabase (Client ID и Secret из Google Cloud);
+  Authorized redirect URI в Google Cloud — `https://<project-ref>.supabase.co/auth/v1/callback`,
+  Redirect URLs в Supabase — адрес приложения. Кнопка «Продолжить с Google» стоит только в
+  карточке входа, вторичная, с официальным логотипом 18 px; при отмене Google открывается
+  вход с сообщением «Вход отменён…». Ошибки `provider is not enabled` и
+  `redirect_uri_mismatch` переводятся на русский в `src/auth/errors.js`.
 
 ## 3. Особенности проекта
 
@@ -91,7 +102,7 @@ src/
   hooks/useDayPlan.js, hooks/useSessionTimer.js, hooks/useAuth.js
   components/PlanScreen.jsx, PlanItemCard.jsx, AddItemForm.jsx,
              DurationPicker.jsx, DaySummary.jsx, SessionScreen.jsx,
-             AuthScreen.jsx, AccountMenu.jsx,
+             AuthScreen.jsx, AccountMenu.jsx, GoogleIcon.jsx,
              SnowBackground.jsx, SyncStatus.jsx, MergePlanDialog.jsx, ui/
   utils/time.js
 ```
@@ -99,7 +110,8 @@ src/
 - `src/components/ui/*` — локально темизированные shadcn-компоненты. Не перегенерировать
   без повторного применения темы из `DESIGN.md`.
 - Один SPA: экраны «Сегодня» и «Сессия» переключаются состоянием `session` в `src/App.jsx`.
-  Роутера нет. В v2 появились Supabase, вход по ссылке и синхронизация; демо-вход v1.11 удалён.
+  Роутера нет. В v2 появились Supabase, вход по ссылке или через Google и синхронизация;
+  демо-вход v1.11 удалён.
 - `dist/` — артефакт сборки, вручную не редактировать.
 
 ### Сценарий и данные
@@ -187,8 +199,8 @@ src/
 - Вход v2: в шапке гость видит индикатор «Локально» и кнопку «Войти», вошедший — состояние
   сохранения и «Аккаунт»; аватаров нет. Оверлей открывается поверх «Сегодня», план не
   размонтируется, фон получает `inert`, Escape закрывает, фокус возвращается. Плашки
-  «Демо-режим», фиксированного кода и Google нет: вход по ссылке из письма; демо-вход v1.11
-  удалён.
+  «Демо-режим» и фиксированного кода нет: вход по ссылке из письма и вторичной кнопкой
+  «Продолжить с Google» с официальным логотипом 18 px; демо-вход v1.11 удалён.
 - Индикатор сохранения: `Локально` / `Сохранено` / `Сохраняем…` / `Не сохранено`;
   `role="status"`, `aria-live="polite"`, ошибка кликабельна и повторяет отправку. Ошибка —
   `#FFD7DD` на `#353752` (~8,7:1), точка `#FF8FA3` декоративная; обычный текст — белый.
@@ -284,6 +296,10 @@ src/
 - **v2:**
   - вход по ссылке на два тестовых адреса; истёкшая и использованная ссылка дают понятное
     сообщение, resend работает, сессия восстанавливается после reload;
+  - Google: «Продолжить с Google» ведёт на `/auth/v1/authorize?provider=google` с
+    `redirect_to` приложения и без `code_challenge`; после возврата сессия создаётся,
+    «Аккаунт» показывает способ «Google», reload сохраняет сессию; отмена Google даёт
+    «Вход отменён…»; провайдер и redirect URI настроены в Supabase и Google Cloud;
   - изоляция: A не читает и не меняет B, `anon` получает `permission denied`, `save_day`
     без JWT — ошибка;
   - план, порядок и статусы совпадают после reload и на втором устройстве;
@@ -299,11 +315,11 @@ src/
 
 ## 5. Какие документы обновлять
 
-- При изменении поведения или визуала — новый `PLAN-v1.23-*.md` (следующий свободный
+- При изменении поведения или визуала — новый `PLAN-v1.25-*.md` (следующий свободный
   номер): задача, решение, изменённые файлы, проверки, что осталось вручную. Старые планы
   не переписывать.
 - [PRD.md](./PRD.md) — затронутые §3/§5/§7/§8, статус в первой строке, §10 для v2 и разделы
-  «План v1.22», «План v1.23».
+  «План v1.22», «План v1.23», «План v1.24», «План v1.25».
 - [DESIGN.md](./DESIGN.md) — новая ревизия в начале, затронутые разделы/YAML/Do's/Don'ts
   и `description` в шапке — только при визуальных изменениях.
 - [supabase/migrations/0001_init.sql](./supabase/migrations/0001_init.sql) — при изменении

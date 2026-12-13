@@ -1,6 +1,6 @@
 # Архитектура Focus Planner
 
-Статус: актуально на 2026-12-13. §1–§8 описывают v1 и остаются историей; §9 — реализованная облачная версия v2: Supabase, вход по email-коду, синхронизация плана. Источник объёма — [PRD.md](./PRD.md), визуальных правил — [DESIGN.md](./DESIGN.md), согласованного поведения — [PLAN-v1.10-selection-skip.md](./PLAN-v1.10-selection-skip.md) и [PLAN-v1.11-mock-auth.md](./PLAN-v1.11-mock-auth.md).
+Статус: актуально на 2026-12-13. §1–§8 описывают v1 и остаются историей; §9 — реализованная облачная версия v2: Supabase, вход по ссылке из письма и через Google, синхронизация плана. Источник объёма — [PRD.md](./PRD.md), визуальных правил — [DESIGN.md](./DESIGN.md), согласованного поведения — [PLAN-v1.23-magic-link.md](./PLAN-v1.23-magic-link.md) и [PLAN-v1.25-google-oauth.md](./PLAN-v1.25-google-oauth.md).
 
 ## 1. Назначение и границы
 
@@ -13,7 +13,7 @@ Focus Planner — клиентское одностраничное прилож
 - Демо-вход v1.11 — UI-имитация: отдельная локальная сессия, фиксированный код, вымышленный
   Google. Это не аутентификация, не авторизация и не защита данных.
 - Объём функций ограничен PRD §3–§5; новые функции не добавляются без согласования.
-- **v2:** аккаунт, Postgres и синхронизация через Supabase; гость работает локально, вход — email OTP, данные защищены RLS. Демо-вход v1.11 удалён.
+- **v2:** аккаунт, Postgres и синхронизация через Supabase; гость работает локально, вход — ссылка из письма или Google, данные защищены RLS. Демо-вход v1.11 удалён.
 
 ## 2. Части приложения
 
@@ -256,8 +256,8 @@ saveState({ version: 1, activeDate, days })
 7. Писать `spentSec` синхронно в обработчике `pagehide`/`visibilitychange`.
 8. История, статистика, шаблоны, звук, тёмная тема — только после расширения PRD и отдельного плана.
 9. Автотесты — после появления тестового фреймворка и согласования зависимостей.
-10. Настоящий вход и синхронизация реализованы в v2 (§9): Supabase Auth, Postgres и RLS.
-    Google OAuth остаётся на следующий этап.
+10. Настоящий вход и синхронизация реализованы в v2 (§9): Supabase Auth, Postgres и RLS;
+    вход — ссылка из письма и Google (v1.23–v1.24).
 
 ## 9. Облачная архитектура v2: Supabase
 
@@ -268,8 +268,8 @@ saveState({ version: 1, activeDate, days })
 | Слой | Файлы | Ответственность |
 |---|---|---|
 | Клиент Supabase | `src/lib/supabase.js` | singleton, env, `persistSession`, `autoRefreshToken` |
-| Аутентификация | `src/hooks/useAuth.js`, `src/auth/errors.js` | сессия, OTP, выход, русские ошибки |
-| Экран входа | `src/components/AuthScreen.jsx`, `CodeInput.jsx` | почта, код, фокус; без Google и демо |
+| Аутентификация | `src/hooks/useAuth.js`, `src/auth/errors.js` | сессия, ссылка на почту, Google OAuth, выход, русские ошибки |
+| Экран входа | `src/components/AuthScreen.jsx`, `src/components/GoogleIcon.jsx` | почта, ссылка, Google, фокус |
 | Аккаунт | `src/components/AccountMenu.jsx` | email, способ входа, выход |
 | Индикатор | `src/components/SyncStatus.jsx` | `Локально / Сохранено / Сохраняем… / Не сохранено` |
 | Слияние | `src/components/MergePlanDialog.jsx` | три варианта первого входа |
@@ -282,15 +282,19 @@ saveState({ version: 1, activeDate, days })
 ### 9.2 Вход
 
 ```
-AuthScreen → signInWithOtp({ email, shouldCreateUser: true })
-           → verifyOtp({ email, token, type: 'email' })
-           → supabase-js сохраняет сессию
-           → onAuthStateChange → useAuth.user
-           → автозагрузка плана
+AuthScreen → signInWithOtp({ email, shouldCreateUser: true, emailRedirectTo })
+           → письмо со ссылкой {{ .ConfirmationURL }} → возврат в приложение
+           → detectSessionInUrl (implicit) → onAuthStateChange → useAuth.user
+
+AuthScreen → signInWithOAuth({ provider: 'google', redirectTo, prompt=select_account })
+           → accounts.google.com → callback Supabase → возврат в приложение
+           → detectSessionInUrl (implicit) → onAuthStateChange → useAuth.user
 ```
 
 - Сессия восстанавливается `getSession()`; пока `authLoading`, шапка не показывает
   «Войти»/«Локально» преждевременно.
+- Ошибка возврата читается из hash/query до создания клиента (`authLinkError`): истёкшая
+  ссылка и отмена Google дают разные сообщения.
 - Выход: `signOut()` + удаление кэша плана; серверные строки остаются.
 - Гость не аутентифицирован: план только в `localStorage`, сетевых запросов нет.
 
@@ -357,7 +361,7 @@ Publishable key публичен по назначению; защита — RLS
 - Нет истории и статистики в UI; данные для них уже хранятся.
 - Слияние — по дням, не по пунктам.
 - Офлайн-очередь не разрешает конфликты сложнее LWW.
-- Google OAuth, пароли, смена email и MFA не входят в текущий этап.
+- Другие соцвходы кроме Google, пароли, смена email и MFA не входят в текущий этап.
 
 ## 10. См. также
 

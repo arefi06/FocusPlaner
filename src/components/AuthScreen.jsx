@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import GoogleIcon from './GoogleIcon'
 
 const RESEND_SECONDS = 60
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -19,6 +20,7 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
   const [step, setStep] = useState('email')
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState('idle')
+  const [googleBusy, setGoogleBusy] = useState(false)
   const [error, setError] = useState(
     initialError ? { kind: 'link', message: initialError } : null,
   )
@@ -85,7 +87,7 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
   }, [resendIn])
 
   const requestLink = async ({ resend = false } = {}) => {
-    if (busyRef.current) return
+    if (busyRef.current || googleBusy) return
 
     const normalized = normalizeEmail(email)
     if (!resend) {
@@ -122,6 +124,20 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
     setSentNote(resend ? 'Ссылка отправлена ещё раз.' : '')
   }
 
+  const signInWithGoogle = async () => {
+    if (googleBusy || busyRef.current || !auth.configured) return
+
+    setGoogleBusy(true)
+    setError(null)
+    setSentNote('')
+
+    const result = await auth.signInWithGoogle()
+    if (!aliveRef.current) return
+
+    setGoogleBusy(false)
+    if (!result.ok) setError({ kind: 'oauth', message: result.error })
+  }
+
   const submitEmail = (event) => {
     event.preventDefault()
     requestLink()
@@ -144,6 +160,7 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
   const bannerError =
     error && ['send', 'link'].includes(error.kind) ? error : null
   const emailError = error?.kind === 'email' ? error : null
+  const oauthError = error?.kind === 'oauth' ? error : null
   const resendDisabled = status === 'sending' || resendIn > 0
 
   return (
@@ -181,6 +198,32 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
               <p className="auth-subtitle">
                 План будет синхронизироваться между устройствами.
               </p>
+
+              <div className="auth-sso">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="auth-google"
+                  onClick={signInWithGoogle}
+                  disabled={
+                    googleBusy || status === 'sending' || !auth.configured
+                  }
+                  aria-busy={googleBusy || undefined}
+                >
+                  <GoogleIcon />
+                  {googleBusy ? 'Переходим в Google…' : 'Продолжить с Google'}
+                </Button>
+              </div>
+
+              {oauthError && (
+                <div className="auth-banner auth-sso-error" role="alert">
+                  {oauthError.message}
+                </div>
+              )}
+
+              <div className="auth-divider" aria-hidden="true">
+                или
+              </div>
 
               <form className="auth-form" onSubmit={submitEmail} noValidate>
                 <div className="auth-field">
@@ -227,7 +270,9 @@ export default function AuthScreen({ auth, initialError = null, onClose }) {
                 <Button
                   type="submit"
                   className="auth-primary"
-                  disabled={status === 'sending' || !auth.configured}
+                  disabled={
+                    status === 'sending' || googleBusy || !auth.configured
+                  }
                 >
                   {status === 'sending' ? 'Отправляем…' : 'Продолжить'}
                 </Button>

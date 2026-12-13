@@ -81,6 +81,32 @@ export function useAuth() {
     }
   }, [])
 
+  const signInWithGoogle = useCallback(async () => {
+    if (!supabase) {
+      return { ok: false, error: 'Supabase не настроен: добавьте ключи в .env.local.' }
+    }
+
+    const redirectTo =
+      typeof window !== 'undefined' ? window.location.origin : undefined
+
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          ...(redirectTo ? { redirectTo } : {}),
+          queryParams: { prompt: 'select_account' },
+        },
+      })
+
+      if (oauthError) {
+        return { ok: false, error: authErrorMessage(oauthError), raw: oauthError }
+      }
+      return { ok: true }
+    } catch (oauthError) {
+      return { ok: false, error: authErrorMessage(oauthError), raw: oauthError }
+    }
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!supabase) return { ok: true }
 
@@ -106,6 +132,7 @@ export function useAuth() {
     error,
     configured: isSupabaseConfigured,
     sendLink,
+    signInWithGoogle,
     signOut,
   }
 }

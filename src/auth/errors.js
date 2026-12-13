@@ -13,8 +13,11 @@ export function authLinkErrorMessage(linkError) {
   if (!linkError) return null
 
   const code = linkError.code ?? ''
-  if (code === 'otp_expired' || linkError.error === 'access_denied') {
+  if (code === 'otp_expired') {
     return 'Ссылка истекла или уже использована. Запросите новую.'
+  }
+  if (linkError.error === 'access_denied') {
+    return 'Вход отменён. Попробуйте ещё раз.'
   }
   return 'Не удалось войти по ссылке. Запросите новую.'
 }
@@ -25,6 +28,19 @@ export function authErrorMessage(error) {
   const code = error.code ?? ''
   const text = textOf(error)
 
+  if (
+    code === 'provider_disabled' ||
+    text.includes('provider is not enabled') ||
+    text.includes('unsupported provider')
+  ) {
+    return 'Вход через Google не включён в Supabase. Включите провайдер Google и укажите Client ID и Secret.'
+  }
+  if (text.includes('redirect_uri_mismatch') || text.includes('redirect uri')) {
+    return 'Google не разрешает адрес возврата. Проверьте Authorized redirect URI в Google Cloud — он должен указывать на callback Supabase.'
+  }
+  if (code === 'access_denied' || text.includes('access_denied') || text.includes('user denied')) {
+    return 'Вход через Google отменён. Попробуйте ещё раз.'
+  }
   if (code === 'otp_expired' || text.includes('expired')) {
     return 'Ссылка истекла. Запросите новую.'
   }
