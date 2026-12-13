@@ -1,0 +1,22 @@
+node_modules
+dist
+.pnpm-store
+.DS_Store
+*.local
+.tmp-*
+.verify
+.review
+*.tmp
+
+# локальное окружение и секреты
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# служебные файлы ОС и логи
+Thumbs.db
+desktop.ini
+*.log
+.vite

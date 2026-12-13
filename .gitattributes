@@ -1,0 +1,9 @@
+# Текстовые файлы храним и выкладываем с LF независимо от core.autocrlf
+* text=auto eol=lf
+
+# Двоичные файлы: без нормализации переводов строк
+*.woff2 binary
+*.woff binary
+*.ttf binary
+*.zip binary
+*.sha256 text eol=lf

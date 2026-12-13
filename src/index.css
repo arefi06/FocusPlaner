@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@import "./styles.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Onest", "Segoe UI", system-ui, -apple-system, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-heading: "Unbounded", "Segoe UI", system-ui, -apple-system, Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --color-page: var(--fp-color-page);
+  --color-surface: var(--fp-color-surface);
+  --color-surface-sunken: var(--fp-color-surface-sunken);
+  --color-border: var(--fp-color-border);
+  --color-border-strong: var(--fp-color-border-strong);
+  --color-ink: var(--fp-color-ink);
+  --color-ink-muted: var(--fp-color-ink-muted);
+  --color-ink-subtle: var(--fp-color-ink-subtle);
+  --color-ink-inverse: var(--fp-color-ink-inverse);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--fp-color-primary-soft);
+  --color-primary-hover: var(--fp-color-primary-hover);
+  --color-primary-pressed: var(--fp-color-primary-pressed);
+  --color-break-badge: var(--fp-color-break-badge);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+
+  --color-done-soft: var(--fp-color-done-soft);
+  --color-done-ink: var(--fp-color-done-ink);
+  --color-partial-soft: var(--fp-color-partial-soft);
+  --color-partial-ink: var(--fp-color-partial-ink);
+  --color-skipped-soft: var(--fp-color-skipped-soft);
+  --color-skipped-ink: var(--fp-color-skipped-ink);
+  --color-danger: var(--fp-color-danger);
+  --color-focus: var(--fp-color-focus);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-3xl: 32px;
+  --radius-4xl: 999px;
+}
+
+:root {
+  --background: var(--fp-color-page);
+  --foreground: var(--fp-color-ink);
+  --card: var(--fp-color-surface);
+  --card-foreground: var(--fp-color-ink);
+  --popover: var(--fp-color-surface);
+  --popover-foreground: var(--fp-color-ink);
+  --primary: var(--fp-color-primary);
+  --primary-foreground: var(--fp-color-ink-inverse);
+  --secondary: var(--fp-color-surface-sunken);
+  --secondary-foreground: var(--fp-color-ink);
+  --muted: var(--fp-color-surface-sunken);
+  --muted-foreground: var(--fp-color-ink-muted);
+  --accent: var(--fp-color-primary-soft);
+  --accent-foreground: var(--fp-color-primary);
+  --destructive: var(--fp-color-danger);
+  --border: var(--fp-color-border);
+  --input: var(--fp-color-border);
+  --ring: var(--fp-color-focus);
+  --radius: 12px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  html {
+    @apply font-sans;
+  }
+}
