@@ -34,7 +34,12 @@ $pnpm = "C:\Users\arefi\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\
 & $node "node_modules\vite\bin\vite.js" build     # dist/
 & $node "node_modules\vite\bin\vite.js" preview   # http://127.0.0.1:4173
 & $node "node_modules\vitest\vitest.mjs" run      # тесты
+& $node "node_modules\@playwright\test\cli.js" test  # Playwright smoke
 ```
+
+Smoke по умолчанию идёт на опубликованный сайт; для локальной сборки задайте
+`SMOKE_BASE_URL` (например, `http://127.0.0.1:4173/FocusPlaner/`). Используется
+установленный Chrome; при необходимости `SMOKE_BROWSER_CHANNEL=chromium`.
 
 Для проверки пути GitHub Pages сборку и preview запускать с `BASE_PATH`:
 
@@ -60,10 +65,13 @@ $env:BASE_PATH = '/FocusPlaner/'
 - **CI/CD:** `.github/workflows/ci.yml`. В pull request запускаются `test` (Vitest) и
   `build` (Vite + проверка base path и отсутствия реального ключа `sb_secret_…`;
   литерал из `@supabase/supabase-js` не считается); при push в `main` после
-  них — `deploy` в GitHub Pages. Сайт: `https://arefi06.github.io/FocusPlaner/`, сборка
+  них — `deploy` в GitHub Pages, затем отдельный `smoke` job по
+  `deploy.outputs.page_url`. Сайт: `https://arefi06.github.io/FocusPlaner/`, сборка
   с `BASE_PATH=/FocusPlaner/`. Нужны включённый Pages (Source: GitHub Actions) и секреты
   Actions `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`; service role не добавлять.
-  Подробности и ручные настройки — [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md).
+  `SMOKE_TEST_EMAIL` / `SMOKE_TEST_PASSWORD` в smoke не передаются: входа по паролю нет,
+  отдельного environment у smoke нет. При падении отчёт Playwright — artifact
+  `playwright-report`. Подробности и ручные настройки — [PLAN-v1.26-github-pages.md](./PLAN-v1.26-github-pages.md).
 - **v2, Supabase:** URL и publishable key лежат в `.env.local` (в `.gitignore`):
   `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`. Secret key (`sb_secret_…`) в проект
   не добавлять. Схема и RLS — `supabase/migrations/0001_init.sql`, применяется вручную в
@@ -239,7 +247,10 @@ src/
 ### Ограничения
 
 - Тесты — Vitest + jsdom + Testing Library в `tests/`, запуск — `vitest run`; набор
-  должен оставаться зелёным. Playwright и smoke пока не добавлены.
+  должен оставаться зелёным. Playwright smoke — `tests/e2e/*.smoke.spec.js`, запуск —
+  `playwright test`; Vitest исключает `tests/e2e/**`. Playwright запускает Chrome через
+  named pipe, поэтому под песочницей DSH нужен полный доступ (иначе `spawn EPERM`).
+  Отчёт — `playwright-report/index.html`, трейсы — `test-results/**/trace.zip`.
 - Git инициализирован, remote — `arefi06/FocusPlaner`, рабочая ветка — `main`. Перед
   рискованными правками — копия в `.tmp-*` (исключено в `.gitignore`). `.tmp-*` —
   артефакты проверок, не часть приложения.
@@ -247,6 +258,10 @@ src/
 ## 4. Проверки после доработки
 
 - `vite build` без ошибок; консоль браузера без ошибок.
+- Playwright smoke (`playwright test`): план с сессией и перерывом, перестановка и reload;
+  таймер 1 мин — старт, пауза, завершение, статус «выполнено» после reload; гостевой
+  оверлей входа, валидация почты и Escape. Вход по паролю не предусмотрен — только
+  magic link и Google, поэтому `SMOKE_TEST_EMAIL` / `SMOKE_TEST_PASSWORD` не используются.
 - Три проверки PRD §8:
   1. План: 25 + 50 + 90 + перерыв 10, перестановка, reload → все пункты и порядок на месте,
      сводка «Запланировано 2 ч 55 мин».
