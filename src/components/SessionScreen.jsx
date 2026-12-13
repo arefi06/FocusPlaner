@@ -5,11 +5,7 @@ import { useSessionTimer } from '../hooks/useSessionTimer'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Progress } from './ui/progress'
-import {
-  formatClock,
-  formatDuration,
-  formatSecondsAsDuration,
-} from '../utils/time'
+import { formatClock, formatDuration } from '../utils/time'
 
 const typeCardClass = (type) =>
   type === ITEM_TYPES.BREAK ? 'session-card-break' : 'session-card-task'
@@ -182,14 +178,6 @@ export default function SessionScreen({
           <Badge variant={typeBadgeVariant(item.type)}>
             {TYPE_LABELS[item.type]}
           </Badge>
-          <Badge className="badge-on-tint">
-            {formatDuration(item.durationMin)}
-          </Badge>
-          {baseSpentSec > 0 && (
-            <Badge className="badge-on-tint">
-              уже отработано {formatSecondsAsDuration(baseSpentSec)}
-            </Badge>
-          )}
         </div>
 
         <h1 className="session-title" tabIndex={-1} ref={headingRef}>
@@ -236,12 +224,6 @@ export default function SessionScreen({
             Пропустить
           </Button>
         </div>
-
-        <p className="session-next">
-          {nextItem
-            ? `Далее: ${TYPE_LABELS[nextItem.type].toLowerCase()} «${nextItem.title}» · ${formatDuration(nextItem.durationMin)}`
-            : 'Больше незавершённых пунктов нет'}
-        </p>
       </section>
     </main>
   )
