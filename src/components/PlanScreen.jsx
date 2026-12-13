@@ -3,6 +3,7 @@ import DaySummary from './DaySummary.jsx'
 import AddItemForm from './AddItemForm.jsx'
 import PlanItemCard from './PlanItemCard.jsx'
 import AccountMenu from './AccountMenu.jsx'
+import SyncStatus from './SyncStatus.jsx'
 import { formatDayTitle } from '../utils/time'
 
 export default function PlanScreen({
@@ -18,25 +19,30 @@ export default function PlanScreen({
   authUser,
   onOpenAuth,
   onSignOut,
+  syncState,
+  onRetrySync,
 }) {
   return (
     <main className="app app-plan screen-enter">
       <header className="app-topbar">
         <span className="app-brand">Focus Planner</span>
-        {authUser ? (
-          <AccountMenu user={authUser} onSignOut={onSignOut} />
-        ) : (
-          <button
-            type="button"
-            className="auth-entry"
-            data-auth-trigger
-            title="Демо-вход"
-            onClick={onOpenAuth}
-          >
-            <LogIn aria-hidden="true" />
-            <span>Войти</span>
-          </button>
-        )}
+        <div className="app-topbar-actions">
+          <SyncStatus state={syncState} onRetry={onRetrySync} />
+          {authUser ? (
+            <AccountMenu user={authUser} onSignOut={onSignOut} />
+          ) : (
+            <button
+              type="button"
+              className="auth-entry"
+              data-auth-trigger
+              title="Войти"
+              onClick={onOpenAuth}
+            >
+              <LogIn aria-hidden="true" />
+              <span>Войти</span>
+            </button>
+          )}
+        </div>
       </header>
 
       <div className="plan-layout">

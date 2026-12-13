@@ -1,6 +1,6 @@
 # Архитектура Focus Planner
 
-Статус: актуально на 2026-11-20. Документ описывает фактическую реализацию v1 и демо-вход v1.11. Источник объёма — [PRD.md](./PRD.md), визуальных правил — [DESIGN.md](./DESIGN.md), согласованного поведения — [PLAN-v1.10-selection-skip.md](./PLAN-v1.10-selection-skip.md) и [PLAN-v1.11-mock-auth.md](./PLAN-v1.11-mock-auth.md).
+Статус: актуально на 2026-12-13. §1–§8 описывают v1 и остаются историей; §9 — реализованная облачная версия v2: Supabase, вход по email-коду, синхронизация плана. Источник объёма — [PRD.md](./PRD.md), визуальных правил — [DESIGN.md](./DESIGN.md), согласованного поведения — [PLAN-v1.10-selection-skip.md](./PLAN-v1.10-selection-skip.md) и [PLAN-v1.11-mock-auth.md](./PLAN-v1.11-mock-auth.md).
 
 ## 1. Назначение и границы
 
@@ -13,6 +13,7 @@ Focus Planner — клиентское одностраничное прилож
 - Демо-вход v1.11 — UI-имитация: отдельная локальная сессия, фиксированный код, вымышленный
   Google. Это не аутентификация, не авторизация и не защита данных.
 - Объём функций ограничен PRD §3–§5; новые функции не добавляются без согласования.
+- **v2:** аккаунт, Postgres и синхронизация через Supabase; гость работает локально, вход — email OTP, данные защищены RLS. Демо-вход v1.11 удалён.
 
 ## 2. Части приложения
 
@@ -29,7 +30,7 @@ Focus Planner — клиентское одностраничное прилож
 | Экран сессии | [SessionScreen.jsx](./src/components/SessionScreen.jsx) | отсчёт, пауза, досрочное завершение, пропуск, «Дальше»/«К плану» |
 | Демо-вход | [AuthScreen.jsx](./src/components/AuthScreen.jsx), [CodeInput.jsx](./src/components/CodeInput.jsx) | почта, код, демо-Google, ошибки, фокус |
 | Демо-аккаунт | [AccountMenu.jsx](./src/components/AccountMenu.jsx) | кнопка «Демо», меню, выход |
-| Mock-сессия | [mockAuth.js](./src/mockAuth.js), [useMockAuth.js](./src/hooks/useMockAuth.js) | фиктивный код, вымышленные аккаунты, ключ `demo-auth`, срок 30 дней |
+| Mock-сессия (v1, удалена) | `mockAuth.js`, `useMockAuth.js` | фиктивный код, вымышленные аккаунты, ключ `demo-auth`, срок 30 дней |
 | Состояние плана | [useDayPlan.js](./src/hooks/useDayPlan.js) | `useReducer`, дни и пункты, CRUD, порядок, статусы, `spentSec`, сохранение, смена дня |
 | Таймер | [useSessionTimer.js](./src/hooks/useSessionTimer.js) | `remaining`, `running`, `started`, `finished`, отсчёт по дедлайну |
 | Хранилище | [storage.js](./src/storage.js) | ключ, `createId`, `clampDuration`, `loadState`/`saveState`, нормализация |
@@ -49,6 +50,8 @@ Focus Planner — клиентское одностраничное прилож
 | `user` демо-входа | `useMockAuth` | да, ключ `focus-planner.demo-auth.v1` |
 | черновик формы, режим редактирования, открытое меню | компоненты | нет |
 | `remaining`, `running`, `started`, `finished` | `useSessionTimer` | нет |
+
+В **v2** `days` и `activeDate` принадлежат `useDayPlan`, но источник истины — Postgres; `localStorage` хранит кэш на пользователя (`focus-planner.v2.<userId>`), у гостя — прежний `focus-planner.v1`. Демо-сессия v1.11 удалена; сессия Supabase хранится в `localStorage` под ключом `focus-planner.auth.v2`.
 
 ### 2.3 Направление потока данных
 
@@ -117,6 +120,8 @@ AuthScreen → onSignedIn → useMockAuth.signIn → focus-planner.demo-auth.v1
 - Статусы: `todo` → `in_progress` (фактический старт) → `done` (ноль таймера) / `partial` (досрочно) / `skipped` (пропуск). Ручной смены статуса нет: он меняется только таймером; выполнение и пропуск показываются заливкой карточки и иконкой.
 
 ## 5. Где и как хранятся данные
+
+Для **v1** ниже описан `localStorage`. В **v2** источник истины — Postgres (`plan_days`, `plan_items`), а `localStorage` стал кэшем и очередью; см. §9.3–§9.4.
 
 - План — `localStorage`, ключ `focus-planner.v1` ([constants.js:1](./src/constants.js#L1)). Значение — **одна JSON-строка** со всем документом.
 - Демо-вход — отдельный ключ `focus-planner.demo-auth.v1`, **не связанный** с планом. Это открытая JSON-запись, не токен и не защита; срок 30 дней проверяется при загрузке.
@@ -207,7 +212,9 @@ saveState({ version: 1, activeDate, days })
 `AuthScreen` не обращается к `storage.js` и `focus-planner.v1`. Успех вызывает
 `useMockAuth.signIn`, который пишет только демо-ключ. Выход удаляет только его.
 
-## 7. Ограничения текущей реализации
+## 7. Ограничения v1 (история)
+
+Ниже — ограничения локальной версии; для v2 они частично сняты: сервер, аккаунт и синхронизация появились, ограничения v2 — §9.8.
 
 ### 7.1 Известное отклонение: `spentSec` при уменьшении длительности
 
@@ -249,13 +256,115 @@ saveState({ version: 1, activeDate, days })
 7. Писать `spentSec` синхронно в обработчике `pagehide`/`visibilitychange`.
 8. История, статистика, шаблоны, звук, тёмная тема — только после расширения PRD и отдельного плана.
 9. Автотесты — после появления тестового фреймворка и согласования зависимостей.
-10. Настоящий вход и синхронизация — только после отдельного PRD v2, сервера, почтового
-    провайдера и Google OAuth; текущий демо-вход для этого не годится.
+10. Настоящий вход и синхронизация реализованы в v2 (§9): Supabase Auth, Postgres и RLS.
+    Google OAuth остаётся на следующий этап.
 
-## 9. См. также
+## 9. Облачная архитектура v2: Supabase
+
+Реализовано 2026-12-13. v1 (§1–§8) остаётся историей; ниже — фактическое устройство v2.
+
+### 9.1 Новые слои
+
+| Слой | Файлы | Ответственность |
+|---|---|---|
+| Клиент Supabase | `src/lib/supabase.js` | singleton, env, `persistSession`, `autoRefreshToken` |
+| Аутентификация | `src/hooks/useAuth.js`, `src/auth/errors.js` | сессия, OTP, выход, русские ошибки |
+| Экран входа | `src/components/AuthScreen.jsx`, `CodeInput.jsx` | почта, код, фокус; без Google и демо |
+| Аккаунт | `src/components/AccountMenu.jsx` | email, способ входа, выход |
+| Индикатор | `src/components/SyncStatus.jsx` | `Локально / Сохранено / Сохраняем… / Не сохранено` |
+| Слияние | `src/components/MergePlanDialog.jsx` | три варианта первого входа |
+| Данные | `src/data/planRemote.js`, `src/data/planRepository.js` | маппинг, `save_day`, кэш, очередь |
+| Кэш | `src/storage.js` | нормализация, ключ на пользователя, версия |
+
+`mockAuth.js` и `useMockAuth.js` удалены. `useDayPlan` сохраняет свой API, но начальная
+загрузка становится асинхронной, а сохранение идёт через репозиторий.
+
+### 9.2 Вход
+
+```
+AuthScreen → signInWithOtp({ email, shouldCreateUser: true })
+           → verifyOtp({ email, token, type: 'email' })
+           → supabase-js сохраняет сессию
+           → onAuthStateChange → useAuth.user
+           → автозагрузка плана
+```
+
+- Сессия восстанавливается `getSession()`; пока `authLoading`, шапка не показывает
+  «Войти»/«Локально» преждевременно.
+- Выход: `signOut()` + удаление кэша плана; серверные строки остаются.
+- Гость не аутентифицирован: план только в `localStorage`, сетевых запросов нет.
+
+### 9.3 Хранение
+
+- `public.profiles` — строка на пользователя, создаётся триггером `handle_new_user`.
+- `public.plan_days` — `(user_id, day)`, `revision`, `updated_at`.
+- `public.plan_items` — UUID, `position`, `type`, `title` 1–200, `duration_min` 1–180,
+  `status`, `spent_sec`; составной FK на день, `check spent_sec <= duration_min * 60`.
+- RLS на всех таблицах: `authenticated` и только своя строка; `anon` без грантов.
+- Запись — RPC `save_day(date, jsonb)`, `security invoker`: атомарная замена дня,
+  `user_id = auth.uid()`, пересчёт `position`, удаление исчезнувших пунктов.
+- Кэш в `localStorage` — ключ на пользователя; гость использует прежний
+  `focus-planner.v1`.
+
+### 9.4 Синхронизация
+
+```
+dispatch → reducer → localStorage (кэш)
+                    → debounce 600–800 мс → save_day(activeDate, items)
+                    → success: saved; failure: error + очередь + retry
+```
+
+- Чтение: кэш → сегодняшний день с сервера; прошлые дни — по требованию.
+- `spentSec` — чекпоинты раз в 10 с, `pagehide`, скрытие вкладки; идут тем же `save_day`.
+- Офлайн — очередь в `localStorage`, повтор при `online`.
+- Конфликты — по дню побеждает более новый `updated_at` (LWW).
+- Слияние при входе — `MergePlanDialog`; перед перезаписью бэкап
+  `focus-planner.v1.pre-cloud.<timestamp>`.
+
+### 9.5 Индикатор
+
+Состояние живёт в `useDayPlan`/репозитории и передаётся в `PlanScreen` → `SyncStatus`.
+Гость — `local`; вошедший — `saving/saved/error`. Ошибка кликабельна и повторяет отправку.
+`role="status"`, `aria-live="polite"`; подробности визуала — DESIGN.md, ревизия 20.
+
+### 9.6 Роли и безопасность
+
+| Роль | Что может |
+|---|---|
+| `anon` | только auth-эндпоинты; таблицы недоступны |
+| `authenticated` | CRUD своих `profiles`, `plan_days`, `plan_items`; `execute save_day` |
+| `service_role` | всё; только сервер/админ, никогда в браузере |
+| владелец проекта | Dashboard, SQL Editor, логи |
+
+Publishable key публичен по назначению; защита — RLS. Secret key не попадает ни в `.env.local`
+приложения, ни в бандл. Токен доступа хранится в `localStorage` браузера, поэтому XSS
+остаётся риском: CSP и гигиена зависимостей — отдельная задача.
+
+### 9.7 Соответствие v1
+
+| v1 | v2 |
+|---|---|
+| `days[date].items[]` | строки `plan_items` с `day = date` |
+| `order` | `position` |
+| `durationMin` / `spentSec` | `duration_min` / `spent_sec` |
+| `updatedAt` | `plan_days.updated_at` (серверное время) |
+| `activeDate` | не хранится, вычисляется локально |
+| `focus-planner.v1` | кэш; источник истины — Postgres |
+
+### 9.8 Ограничения v2
+
+- Нет realtime и совместной работы; две вкладки могут перезаписать день (LWW).
+- Нет истории и статистики в UI; данные для них уже хранятся.
+- Слияние — по дням, не по пунктам.
+- Офлайн-очередь не разрешает конфликты сложнее LWW.
+- Google OAuth, пароли, смена email и MFA не входят в текущий этап.
+
+## 10. См. также
 
 - [PRD.md](./PRD.md) — объём, сценарий, схема хранилища, приёмка.
 - [DESIGN.md](./DESIGN.md) — визуальные правила и токены.
 - [AGENTS.md](./AGENTS.md) — правила работы с проектом.
 - [PLAN-v1.10-selection-skip.md](./PLAN-v1.10-selection-skip.md) — согласованное поведение Selected и перехода после пропуска.
 - [PLAN-v1.11-mock-auth.md](./PLAN-v1.11-mock-auth.md) — демо-вход и его ограничения.
+- [PLAN-v1.22-supabase.md](./PLAN-v1.22-supabase.md) — облачная версия v2: решения, схема, этапы.
+- [supabase/migrations/0001_init.sql](./supabase/migrations/0001_init.sql) — таблицы, RLS, `save_day`.

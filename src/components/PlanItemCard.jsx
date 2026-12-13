@@ -8,7 +8,7 @@ import {
   SkipForward,
   Trash2,
 } from 'lucide-react'
-import { ITEM_TYPES, STATUS, TYPE_LABELS } from '../constants'
+import { ITEM_TYPES, MAX_TITLE_LENGTH, STATUS, TYPE_LABELS } from '../constants'
 import { formatDuration, formatSecondsAsDuration } from '../utils/time'
 import DurationPicker from './DurationPicker.jsx'
 import { Badge } from './ui/badge'
@@ -104,6 +104,7 @@ export default function PlanItemCard({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             aria-label="Название пункта"
+            maxLength={MAX_TITLE_LENGTH}
             autoFocus
           />
           <DurationPicker type={item.type} value={duration} onChange={setDuration} />

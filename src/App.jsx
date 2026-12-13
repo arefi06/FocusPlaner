@@ -2,19 +2,39 @@ import { useEffect, useState } from 'react'
 import PlanScreen from './components/PlanScreen.jsx'
 import SessionScreen from './components/SessionScreen.jsx'
 import AuthScreen from './components/AuthScreen.jsx'
+import MergePlanDialog from './components/MergePlanDialog.jsx'
 import { STATUS } from './constants'
 import { useDayPlan } from './hooks/useDayPlan.js'
-import { useMockAuth } from './hooks/useMockAuth.js'
+import { useAuth } from './hooks/useAuth.js'
+import { authLinkError } from './lib/supabase'
+import { authLinkErrorMessage } from './auth/errors'
 
 const NOTICE_MS = 4000
+
+function AppLoading() {
+  return (
+    <main className="app app-plan">
+      <div className="app-loading" role="status" aria-live="polite">
+        Загружаем план…
+      </div>
+    </main>
+  )
+}
 
 export default function App() {
   const [session, setSession] = useState(null)
   const [selectedCardId, setSelectedCardId] = useState(null)
-  const [authOpen, setAuthOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(Boolean(authLinkError))
+  const [authLinkNotice, setAuthLinkNotice] = useState(() =>
+    authLinkErrorMessage(authLinkError),
+  )
   const [notice, setNotice] = useState(null)
-  const demoAuth = useMockAuth()
-  const plan = useDayPlan({ holdDateSwitch: session !== null })
+  const auth = useAuth()
+  const plan = useDayPlan({
+    holdDateSwitch: session !== null,
+    userId: auth.user?.id ?? null,
+    authLoading: auth.loading,
+  })
 
   const sessionIndex = session
     ? plan.items.findIndex((item) => item.id === session.id)
@@ -47,10 +67,20 @@ export default function App() {
   }, [session])
 
   useEffect(() => {
+    if (auth.user) setAuthOpen(false)
+  }, [auth.user])
+
+  useEffect(() => {
     if (!notice) return undefined
     const timerId = window.setTimeout(() => setNotice(null), NOTICE_MS)
     return () => window.clearTimeout(timerId)
   }, [notice])
+
+  useEffect(() => {
+    if (plan.syncState === 'error' && plan.syncError) {
+      setNotice({ id: Date.now(), text: plan.syncError })
+    }
+  }, [plan.syncState, plan.syncError])
 
   const closeSession = () => {
     if (session) setSelectedCardId(session.id)
@@ -109,22 +139,12 @@ export default function App() {
     setSession({ id: item.id, baseSpentSec, resetSpent: isRepeat })
   }
 
-  const handleSignedIn = (profile) => {
-    const { persisted } = demoAuth.signIn(profile)
-    setAuthOpen(false)
+  const handleSignOut = async () => {
+    plan.forgetLocal()
+    await auth.signOut()
     setNotice({
       id: Date.now(),
-      text: persisted
-        ? 'Вы вошли в демо-аккаунт.'
-        : 'Вы вошли, но демо-сессия не сохранится после обновления.',
-    })
-  }
-
-  const handleSignOut = () => {
-    demoAuth.signOut()
-    setNotice({
-      id: Date.now(),
-      text: 'Вы вышли. План остался на устройстве.',
+      text: 'Вы вышли. План сохранён в аккаунте.',
     })
   }
 
@@ -134,10 +154,14 @@ export default function App() {
     </div>
   ) : null
 
+  if (auth.loading || plan.loading) {
+    return <AppLoading />
+  }
+
   if (!sessionItem) {
     return (
       <>
-        <div inert={authOpen ? true : undefined}>
+        <div inert={authOpen || plan.merge ? true : undefined}>
           <PlanScreen
             items={plan.items}
             nextItemId={nextPlanItem?.id ?? null}
@@ -148,18 +172,33 @@ export default function App() {
             onRemove={plan.removeItem}
             onMove={plan.moveItem}
             onStart={startSession}
-            authUser={demoAuth.user}
+            authUser={auth.user}
             onOpenAuth={() => {
               setNotice(null)
+              setAuthLinkNotice(null)
               setAuthOpen(true)
             }}
             onSignOut={handleSignOut}
+            syncState={plan.syncState}
+            onRetrySync={plan.retrySync}
           />
         </div>
         {authOpen && (
           <AuthScreen
-            onClose={() => setAuthOpen(false)}
-            onSignedIn={handleSignedIn}
+            auth={auth}
+            initialError={authLinkNotice}
+            onClose={() => {
+              setAuthOpen(false)
+              setAuthLinkNotice(null)
+            }}
+          />
+        )}
+        {plan.merge && (
+          <MergePlanDialog
+            merge={plan.merge}
+            busy={plan.mergeBusy}
+            error={plan.mergeError}
+            onChoose={plan.resolveMerge}
           />
         )}
         {toast}

@@ -1,4 +1,7 @@
 export const STORAGE_KEY = 'focus-planner.v1'
+export const USER_CACHE_PREFIX = 'focus-planner.v2.'
+export const AUTH_LINKED_SUFFIX = '.linked'
+export const MAX_TITLE_LENGTH = 200
 
 export const ITEM_TYPES = {
   TASK: 'task',

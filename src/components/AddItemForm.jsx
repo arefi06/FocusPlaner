@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ITEM_TYPES, defaultDuration, presetsFor } from '../constants'
+import { ITEM_TYPES, MAX_TITLE_LENGTH, defaultDuration, presetsFor } from '../constants'
 import DurationPicker from './DurationPicker.jsx'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -53,6 +53,7 @@ export default function AddItemForm({ onAdd }) {
         placeholder={type === ITEM_TYPES.BREAK ? 'Например: перерыв на чай' : 'Например: глава 3'}
         aria-label="Название пункта"
         autoComplete="off"
+        maxLength={MAX_TITLE_LENGTH}
       />
 
       <DurationPicker type={type} value={duration} onChange={setDuration} />

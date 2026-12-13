@@ -1,43 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, FlaskConical } from 'lucide-react'
-import {
-  DEMO_CODE,
-  DEMO_GOOGLE_ACCOUNTS,
-  isValidEmail,
-  normalizeEmail,
-  sendDemoCode,
-  verifyDemoCode,
-} from '../mockAuth'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import CodeInput from './CodeInput.jsx'
 
-const EMPTY_CODE = ['', '', '', '', '', '']
 const RESEND_SECONDS = 60
-const GOOGLE_DELAY_MS = 700
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
-const SEND_ERROR = 'Не удалось отправить код. Попробуйте ещё раз.'
-const LIMIT_ERROR = 'Слишком много попыток. Попробуйте позже.'
-
-function attemptLabel(count) {
-  if (count === 1) return 'попытка'
-  if (count >= 2 && count <= 4) return 'попытки'
-  return 'попыток'
+function normalizeEmail(value) {
+  return String(value ?? '').trim().toLowerCase()
 }
 
-export default function AuthScreen({ onClose, onSignedIn }) {
+function isValidEmail(value) {
+  const email = normalizeEmail(value)
+  return email.length > 0 && email.length <= 254 && EMAIL_PATTERN.test(email)
+}
+
+export default function AuthScreen({ auth, initialError = null, onClose }) {
   const [step, setStep] = useState('email')
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState(EMPTY_CODE)
   const [status, setStatus] = useState('idle')
-  const [error, setError] = useState(null)
-  const [attemptsLeft, setAttemptsLeft] = useState(3)
-  const [locked, setLocked] = useState(false)
+  const [error, setError] = useState(
+    initialError ? { kind: 'link', message: initialError } : null,
+  )
   const [resendIn, setResendIn] = useState(0)
-  const [codeExpiresAt, setCodeExpiresAt] = useState(null)
-  const [codeSentNote, setCodeSentNote] = useState('')
-  const [googleAccountId, setGoogleAccountId] = useState(null)
-  const [codeResetKey, setCodeResetKey] = useState(0)
+  const [sentNote, setSentNote] = useState('')
   const [closing, setClosing] = useState(false)
 
   const aliveRef = useRef(true)
@@ -98,16 +84,7 @@ export default function AuthScreen({ onClose, onSignedIn }) {
     return () => window.clearTimeout(timerId)
   }, [resendIn])
 
-  const resetCodeState = () => {
-    setCode([...EMPTY_CODE])
-    setAttemptsLeft(3)
-    setLocked(false)
-    setResendIn(0)
-    setCodeExpiresAt(null)
-    setCodeSentNote('')
-  }
-
-  const requestCode = async ({ resend = false } = {}) => {
+  const requestLink = async ({ resend = false } = {}) => {
     if (busyRef.current) return
 
     const normalized = normalizeEmail(email)
@@ -126,147 +103,48 @@ export default function AuthScreen({ onClose, onSignedIn }) {
     setEmail(normalized)
     setStatus('sending')
     setError(null)
-    setCodeSentNote('')
+    setSentNote('')
 
-    const result = await sendDemoCode(normalized, { resend })
+    const result = await auth.sendLink(normalized)
     if (!aliveRef.current) return
 
     busyRef.current = false
 
     if (!result.ok) {
       setStatus('idle')
-      setError({
-        kind: result.reason === 'rate-limited' ? 'limit' : 'send',
-        message: result.reason === 'rate-limited' ? LIMIT_ERROR : SEND_ERROR,
-      })
+      setError({ kind: 'send', message: result.error })
       return
     }
 
-    const expiredNow = result.expiresAt <= Date.now()
-    setCode([...EMPTY_CODE])
-    setAttemptsLeft(3)
-    setLocked(false)
-    setCodeExpiresAt(result.expiresAt)
-    setResendIn(expiredNow ? 0 : RESEND_SECONDS)
     setStatus('idle')
-    setStep('code')
-    setCodeResetKey((value) => value + 1)
-    setCodeSentNote(resend && !expiredNow ? 'Код отправлен ещё раз (демо).' : '')
-    setError(
-      expiredNow
-        ? { kind: 'expired', message: 'Срок действия кода истёк. Запросите новый.' }
-        : null,
-    )
+    setStep('sent')
+    setResendIn(RESEND_SECONDS)
+    setSentNote(resend ? 'Ссылка отправлена ещё раз.' : '')
   }
 
   const submitEmail = (event) => {
     event.preventDefault()
-    requestCode()
-  }
-
-  const submitCode = async (event) => {
-    event.preventDefault()
-    const codeValue = code.join('')
-    if (busyRef.current || locked || codeValue.length !== 6) return
-
-    busyRef.current = true
-    setStatus('verifying')
-    setError(null)
-
-    const result = await verifyDemoCode({
-      code: codeValue,
-      expiresAt: codeExpiresAt,
-    })
-    if (!aliveRef.current) return
-
-    busyRef.current = false
-
-    if (!result.ok) {
-      setStatus('idle')
-      if (result.reason === 'expired') {
-        setResendIn(0)
-        setError({
-          kind: 'expired',
-          message: 'Срок действия кода истёк. Запросите новый.',
-        })
-        return
-      }
-
-      const left = Math.max(0, attemptsLeft - 1)
-      setAttemptsLeft(left)
-      if (left === 0) {
-        setLocked(true)
-        setResendIn(0)
-        setError({
-          kind: 'locked',
-          message: 'Слишком много неверных попыток. Запросите новый код.',
-        })
-      } else {
-        setError({
-          kind: 'wrong',
-          message: `Код не подошёл. Осталось ${left} ${attemptLabel(left)}.`,
-        })
-      }
-      return
-    }
-
-    setStatus('idle')
-    onSignedIn({ email: normalizeEmail(email), method: 'code', name: null })
+    requestLink()
   }
 
   const backToEmail = () => {
     setStep('email')
-    resetCodeState()
     setError(null)
+    setSentNote('')
+    setResendIn(0)
     setStatus('idle')
-  }
-
-  const openGoogle = () => {
-    setStep('google')
-    setError(null)
-    setStatus('idle')
-    setGoogleAccountId(null)
-  }
-
-  const cancelGoogle = () => {
-    setStep('email')
-    setError(null)
-    setStatus('idle')
-    setGoogleAccountId(null)
-  }
-
-  const chooseGoogleAccount = async (account) => {
-    if (busyRef.current) return
-    busyRef.current = true
-    setGoogleAccountId(account.id)
-    setStatus('google')
-    setError(null)
-
-    await new Promise((resolve) => window.setTimeout(resolve, GOOGLE_DELAY_MS))
-    if (!aliveRef.current) return
-
-    busyRef.current = false
-    setStatus('idle')
-    onSignedIn({ email: account.email, method: 'google', name: account.name })
   }
 
   const handleBack = () => {
     if (step === 'email') requestClose()
-    else if (step === 'code') backToEmail()
-    else cancelGoogle()
+    else backToEmail()
   }
 
-  const backLabel =
-    step === 'email' ? 'К плану' : step === 'code' ? 'Изменить почту' : 'Назад'
-
-  const codeValue = code.join('')
-  const codeComplete = codeValue.length === 6
-  const codeError =
-    error && ['wrong', 'expired', 'locked'].includes(error.kind) ? error : null
+  const backLabel = step === 'email' ? 'К плану' : 'Изменить почту'
   const bannerError =
-    error && (error.kind === 'send' || error.kind === 'limit') ? error : null
+    error && ['send', 'link'].includes(error.kind) ? error : null
   const emailError = error?.kind === 'email' ? error : null
-  const resendDisabled = status === 'sending' || (resendIn > 0 && !locked)
+  const resendDisabled = status === 'sending' || resendIn > 0
 
   return (
     <div className={`auth-screen${closing ? ' is-closing' : ''}`}>
@@ -288,13 +166,12 @@ export default function AuthScreen({ onClose, onSignedIn }) {
           aria-modal="true"
           aria-labelledby="auth-title"
         >
-          <div className="auth-demo" role="note">
-            <FlaskConical aria-hidden="true" />
-            <p>
-              <strong>Демо-режим.</strong> Письма не отправляются, Google не
-              проверяется, данные не защищены.
-            </p>
-          </div>
+          {!auth.configured && (
+            <div className="auth-banner" role="alert">
+              Supabase не настроен: добавьте `VITE_SUPABASE_URL` и
+              `VITE_SUPABASE_PUBLISHABLE_KEY` в `.env.local` и перезапустите Vite.
+            </div>
+          )}
 
           {step === 'email' && (
             <>
@@ -302,7 +179,7 @@ export default function AuthScreen({ onClose, onSignedIn }) {
                 Войти в Focus Planner
               </h1>
               <p className="auth-subtitle">
-                План останется на этом устройстве.
+                План будет синхронизироваться между устройствами.
               </p>
 
               <form className="auth-form" onSubmit={submitEmail} noValidate>
@@ -320,12 +197,12 @@ export default function AuthScreen({ onClose, onSignedIn }) {
                       if (
                         error?.kind === 'email' ||
                         error?.kind === 'send' ||
-                        error?.kind === 'limit'
+                        error?.kind === 'link'
                       ) {
                         setError(null)
                       }
                     }}
-                    placeholder="anna.demo@example.com"
+                    placeholder="you@example.com"
                     autoComplete="email"
                     inputMode="email"
                     spellCheck={false}
@@ -347,71 +224,35 @@ export default function AuthScreen({ onClose, onSignedIn }) {
                   </div>
                 )}
 
-                <Button type="submit" className="auth-primary">
+                <Button
+                  type="submit"
+                  className="auth-primary"
+                  disabled={status === 'sending' || !auth.configured}
+                >
                   {status === 'sending' ? 'Отправляем…' : 'Продолжить'}
                 </Button>
               </form>
 
-              <div className="auth-divider" aria-hidden="true">
-                или
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="auth-secondary"
-                onClick={openGoogle}
-                disabled={status === 'sending'}
-              >
-                Войти с Google
-              </Button>
-
               <p className="auth-footnote">
-                Используйте вымышленные данные. Это демонстрационный вход.
+                Пришлём ссылку для входа. Пароль не нужен.
               </p>
             </>
           )}
 
-          {step === 'code' && (
+          {step === 'sent' && (
             <>
               <h1 className="auth-title" id="auth-title">
-                Введите код
+                Проверьте почту
               </h1>
               <p className="auth-subtitle auth-email-line">
-                Демо-код для <strong>{email}</strong>
+                Ссылка для входа отправлена на <strong>{email}</strong>
               </p>
 
-              <form className="auth-form" onSubmit={submitCode} noValidate>
-                <div className="code-wrap">
-                  <CodeInput
-                    key={codeResetKey}
-                    value={code}
-                    onChange={(next) => {
-                      setCode(next)
-                      if (error?.kind === 'wrong' || error?.kind === 'code') {
-                        setError(null)
-                      }
-                    }}
-                    disabled={status !== 'idle' || locked}
-                    invalid={Boolean(codeError)}
-                    autoFocus
-                    describedBy={codeError ? 'auth-code-error' : undefined}
-                  />
-                  <div className="auth-demo-code">
-                    <span>Демо-код</span>
-                    <strong>{DEMO_CODE}</strong>
-                  </div>
-                  {codeError && (
-                    <p className="auth-error" id="auth-code-error" role="alert">
-                      {codeError.message}
-                    </p>
-                  )}
-                  {codeSentNote && (
-                    <p className="auth-code-note" role="status">
-                      {codeSentNote}
-                    </p>
-                  )}
-                </div>
+              <div className="auth-sent">
+                <p className="auth-sent-text">
+                  Откройте письмо и перейдите по ссылке — вход произойдёт
+                  автоматически.
+                </p>
 
                 {bannerError && (
                   <div className="auth-banner" role="alert">
@@ -419,23 +260,20 @@ export default function AuthScreen({ onClose, onSignedIn }) {
                   </div>
                 )}
 
-                <Button
-                  type="submit"
-                  className="auth-primary"
-                  disabled={
-                    !codeComplete || status !== 'idle' || locked
-                  }
-                >
-                  {status === 'verifying' ? 'Проверяем…' : 'Подтвердить'}
-                </Button>
+                {sentNote && (
+                  <p className="auth-note" role="status">
+                    {sentNote}
+                  </p>
+                )}
 
                 <Button
                   type="button"
                   variant="link"
                   size="link"
                   className="auth-resend"
-                  onClick={() => requestCode({ resend: true })}
+                  onClick={() => requestLink({ resend: true })}
                   disabled={resendDisabled}
+                  autoFocus
                 >
                   {status === 'sending'
                     ? 'Отправляем…'
@@ -445,55 +283,10 @@ export default function AuthScreen({ onClose, onSignedIn }) {
                         ).padStart(2, '0')}`
                       : 'Отправить ещё раз'}
                 </Button>
-
-                <p className="auth-footnote">
-                  Код действует 10 минут. Письмо не отправляется.
-                </p>
-              </form>
-            </>
-          )}
-
-          {step === 'google' && (
-            <>
-              <h1 className="auth-title" id="auth-title">
-                Демо-Google
-              </h1>
-              <p className="auth-subtitle">
-                Аккаунт не проверяется. Выберите вымышленный аккаунт.
-              </p>
-
-              <div className="auth-google-list" role="group" aria-label="Демо-аккаунты Google">
-                {DEMO_GOOGLE_ACCOUNTS.map((account, index) => (
-                  <button
-                    key={account.id}
-                    type="button"
-                    className="auth-google-account"
-                    onClick={() => chooseGoogleAccount(account)}
-                    disabled={status === 'google'}
-                    autoFocus={index === 0}
-                  >
-                    <span className="auth-google-name">
-                      {status === 'google' && googleAccountId === account.id
-                        ? 'Входим…'
-                        : account.name}
-                    </span>
-                    <span className="auth-google-email">{account.email}</span>
-                  </button>
-                ))}
               </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                className="auth-google-cancel"
-                onClick={cancelGoogle}
-                disabled={status === 'google'}
-              >
-                Отмена
-              </Button>
-
               <p className="auth-footnote">
-                Настоящий Google не открывается, сеть не используется.
+                Ссылка одноразовая. Если письма нет, проверьте «Спам».
               </p>
             </>
           )}

@@ -1,13 +1,9 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react'
-import { ITEM_TYPES, STATUS } from '../constants'
-import {
-  clampDuration,
-  createEmptyDay,
-  createId,
-  loadState,
-  saveState,
-} from '../storage'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { ITEM_TYPES, STATUS, STORAGE_KEY } from '../constants'
+import { clampDuration, createEmptyDay, createId, saveState, userCacheKey } from '../storage'
 import { todayKey } from '../utils/time'
+import { applyMerge, bootstrap, clearLocal } from '../data/planRepository'
+import { saveDay } from '../data/planRemote'
 
 function reindex(items) {
   return items.map((item, index) => ({ ...item, order: index }))
@@ -35,6 +31,11 @@ function updateDay(state, updater) {
 
 function reducer(state, action) {
   switch (action.type) {
+    case 'hydrate':
+      return {
+        activeDate: action.doc?.activeDate ?? state.activeDate,
+        days: action.doc?.days ?? state.days,
+      }
     case 'switchDay': {
       if (state.activeDate === action.date) return state
       const days = state.days[action.date]
@@ -49,9 +50,7 @@ function reducer(state, action) {
         items.map((item) => {
           if (item.id !== action.id) return item
           const next = { ...item, ...action.patch }
-          if (action.patch.spentSec !== undefined) {
-            next.spentSec = clampSpent(next, action.patch.spentSec)
-          }
+          next.spentSec = clampSpent(next, next.spentSec)
           return next
         }),
       )
@@ -104,21 +103,164 @@ function reducer(state, action) {
 }
 
 function createInitialState() {
-  const stored = loadState()
-  const days = stored?.days ?? {}
   const date = todayKey()
-  if (!days[date]) days[date] = createEmptyDay()
-  return { activeDate: date, days }
+  return { activeDate: date, days: { [date]: createEmptyDay() } }
 }
 
-export function useDayPlan({ holdDateSwitch = false } = {}) {
+export function useDayPlan({
+  holdDateSwitch = false,
+  userId = null,
+  authLoading = false,
+} = {}) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState)
+  const [loading, setLoading] = useState(true)
+  const [loadedFor, setLoadedFor] = useState(null)
+  const [syncState, setSyncState] = useState('local')
+  const [syncError, setSyncError] = useState(null)
+  const [merge, setMerge] = useState(null)
+  const [mergeBusy, setMergeBusy] = useState(false)
+  const [mergeError, setMergeError] = useState(null)
+
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const userIdRef = useRef(userId)
+  userIdRef.current = userId
+  const syncStateRef = useRef(syncState)
+  syncStateRef.current = syncState
+  const mergeRef = useRef(merge)
+  mergeRef.current = merge
+  const hydratedRef = useRef(false)
+  const skipRemoteRef = useRef(true)
+  const timerRef = useRef(null)
+  const savingRef = useRef(false)
+  const pendingRef = useRef(false)
   const holdDateSwitchRef = useRef(holdDateSwitch)
   holdDateSwitchRef.current = holdDateSwitch
 
+  const saveNow = useCallback(async () => {
+    const currentUserId = userIdRef.current
+    if (!currentUserId || !hydratedRef.current || mergeRef.current) return
+    if (savingRef.current) {
+      pendingRef.current = true
+      return
+    }
+
+    const doc = stateRef.current
+    const day = doc.activeDate
+    const items = doc.days[day]?.items ?? []
+
+    savingRef.current = true
+    setSyncState('saving')
+    const result = await saveDay(currentUserId, day, items)
+    savingRef.current = false
+
+    if (result.ok) {
+      if (pendingRef.current) {
+        setSyncState('saving')
+      } else {
+        setSyncState('saved')
+        setSyncError(null)
+      }
+    } else {
+      setSyncState('error')
+      setSyncError(result.error)
+    }
+
+    if (pendingRef.current) {
+      pendingRef.current = false
+      void saveNow()
+    }
+  }, [])
+
+  const scheduleSave = useCallback(
+    (delay = 700) => {
+      if (!userIdRef.current) return
+      setSyncState('saving')
+      window.clearTimeout(timerRef.current)
+      timerRef.current = window.setTimeout(() => {
+        void saveNow()
+      }, delay)
+    },
+    [saveNow],
+  )
+
   useEffect(() => {
-    saveState({ version: 1, activeDate: state.activeDate, days: state.days })
-  }, [state])
+    if (authLoading) return undefined
+
+    let cancelled = false
+    hydratedRef.current = false
+    skipRemoteRef.current = true
+    mergeRef.current = null
+    setLoading(true)
+    setMerge(null)
+    setMergeBusy(false)
+    setMergeError(null)
+
+    const day = todayKey()
+
+    bootstrap({ userId, day })
+      .then((result) => {
+        if (cancelled) return
+
+        hydratedRef.current = true
+        skipRemoteRef.current = !result.needsSave
+        mergeRef.current = result.needsMerge ? result.merge : null
+        dispatch({ type: 'hydrate', doc: result.doc })
+        setLoading(false)
+        setLoadedFor(userId)
+
+        if (result.needsMerge) {
+          setMerge(result.merge)
+          setSyncState('local')
+          return
+        }
+
+        if (result.error) {
+          setSyncError(result.error)
+          setSyncState(userId ? 'error' : 'local')
+          return
+        }
+
+        setSyncError(null)
+        setSyncState(
+          userId ? (result.needsSave ? 'saving' : 'saved') : 'local',
+        )
+      })
+      .catch((error) => {
+        if (cancelled) return
+        hydratedRef.current = true
+        skipRemoteRef.current = true
+        setLoading(false)
+        setLoadedFor(userId)
+        setSyncState(userId ? 'error' : 'local')
+        setSyncError(error?.message ?? 'Не удалось загрузить план.')
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [userId, authLoading])
+
+  useEffect(() => {
+    if (!hydratedRef.current) return
+
+    const doc = { version: 1, activeDate: state.activeDate, days: state.days }
+    const key = userId ? userCacheKey(userId) : STORAGE_KEY
+
+    if (userId && mergeRef.current) {
+      saveState(doc, STORAGE_KEY)
+      return
+    }
+
+    saveState(doc, key)
+
+    if (!userId) return
+    if (skipRemoteRef.current) {
+      skipRemoteRef.current = false
+      return
+    }
+    scheduleSave()
+  }, [state, userId, scheduleSave])
 
   useEffect(() => {
     const syncDate = () => {
@@ -138,6 +280,69 @@ export function useDayPlan({ holdDateSwitch = false } = {}) {
       document.removeEventListener('visibilitychange', handleVisibility)
     }
   }, [holdDateSwitch])
+
+  useEffect(() => {
+    const flush = () => {
+      if (userIdRef.current && hydratedRef.current) void saveNow()
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    const handleOnline = () => {
+      if (syncStateRef.current === 'error') flush()
+    }
+
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('online', handleOnline)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.clearTimeout(timerRef.current)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('online', handleOnline)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [saveNow])
+
+  const retrySync = useCallback(() => {
+    if (!userIdRef.current) return
+    pendingRef.current = false
+    void saveNow()
+  }, [saveNow])
+
+  const resolveMerge = useCallback(
+    async (choice) => {
+      if (!merge || !userId) return
+      setMergeBusy(true)
+      setMergeError(null)
+
+      const result = await applyMerge({ userId, choice, merge })
+      if (!result.ok) {
+        setMergeBusy(false)
+        setMergeError(result.error)
+        return
+      }
+
+      hydratedRef.current = true
+      skipRemoteRef.current = true
+      mergeRef.current = null
+      dispatch({ type: 'hydrate', doc: result.doc })
+      setMerge(null)
+      setMergeBusy(false)
+      setSyncState('saved')
+      setSyncError(null)
+    },
+    [merge, userId],
+  )
+
+  const forgetLocal = useCallback(() => {
+    hydratedRef.current = false
+    mergeRef.current = null
+    window.clearTimeout(timerRef.current)
+    clearLocal(userIdRef.current)
+    setSyncState('local')
+    setSyncError(null)
+    setMerge(null)
+  }, [])
 
   const addItem = useCallback(({ type, title, durationMin }) => {
     dispatch({
@@ -185,6 +390,15 @@ export function useDayPlan({ holdDateSwitch = false } = {}) {
   return {
     activeDate: state.activeDate,
     items,
+    loading: loading || loadedFor !== userId,
+    syncState,
+    syncError,
+    merge,
+    mergeBusy,
+    mergeError,
+    retrySync,
+    resolveMerge,
+    forgetLocal,
     addItem,
     updateItem,
     removeItem,

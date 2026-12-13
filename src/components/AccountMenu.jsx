@@ -30,7 +30,7 @@ export default function AccountMenu({ user, onSignOut }) {
 
   const signOut = () => {
     const confirmed = window.confirm(
-      'Выйти из демо-аккаунта? План на этом устройстве останется.',
+      'Выйти из аккаунта? План останется в облаке, копия на этом устройстве будет удалена.',
     )
     if (!confirmed) return
     setOpen(false)
@@ -46,25 +46,25 @@ export default function AccountMenu({ user, onSignOut }) {
         data-auth-trigger
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Демо-аккаунт"
+        title="Аккаунт"
         onClick={() => setOpen((value) => !value)}
       >
         <UserRound aria-hidden="true" />
-        <span>Демо</span>
+        <span>Аккаунт</span>
       </button>
 
       <div
         className="account-popover"
         data-state={open ? 'open' : 'closed'}
         role="menu"
-        aria-label="Демо-аккаунт"
+        aria-label="Аккаунт"
       >
         <div className="account-head">
-          <Badge variant="secondary">Демо-аккаунт</Badge>
+          <Badge variant="secondary">Аккаунт</Badge>
           {user.name && <p className="account-name">{user.name}</p>}
           <p className="account-email">{user.email}</p>
           <p className="account-method">
-            {user.method === 'google' ? 'Google (демо)' : 'Вход по коду'}
+            {user.method === 'google' ? 'Google' : 'Вход по ссылке'}
           </p>
         </div>
         <Button
