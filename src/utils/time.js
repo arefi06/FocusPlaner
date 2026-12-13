@@ -2,13 +2,18 @@ export function pad2(value) {
   return String(value).padStart(2, '0')
 }
 
+function safeNonNegative(value) {
+  const num = Number(value)
+  return Number.isFinite(num) ? Math.max(0, num) : 0
+}
+
 export function formatClock(totalSec) {
-  const safe = Math.max(0, Math.floor(totalSec))
+  const safe = Math.floor(safeNonNegative(totalSec))
   return `${pad2(Math.floor(safe / 60))}:${pad2(safe % 60)}`
 }
 
 export function formatDuration(minutes) {
-  const safe = Math.max(0, Math.round(minutes))
+  const safe = Math.round(safeNonNegative(minutes))
   if (safe < 60) return `${safe} мин`
   const hours = Math.floor(safe / 60)
   const rest = safe % 60
@@ -16,7 +21,7 @@ export function formatDuration(minutes) {
 }
 
 export function formatSecondsAsDuration(totalSec) {
-  const safe = Math.max(0, Math.round(totalSec))
+  const safe = Math.round(safeNonNegative(totalSec))
   if (safe === 0) return '0 мин'
   if (safe < 60) return `${safe} с`
   return formatDuration(Math.round(safe / 60))

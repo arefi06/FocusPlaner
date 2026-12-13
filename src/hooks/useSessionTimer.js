@@ -9,6 +9,7 @@ export function useSessionTimer(totalSec, initialRemainingSec, onFinish) {
   const endsAtRef = useRef(null)
   const remainingRef = useRef(safeInitial)
   const initialRemainingRef = useRef(safeInitial)
+  const finishedRef = useRef(false)
   const finishRef = useRef(onFinish)
   finishRef.current = onFinish
 
@@ -62,6 +63,8 @@ export function useSessionTimer(totalSec, initialRemainingSec, onFinish) {
       const left = sync()
       if (left <= 0) {
         endsAtRef.current = null
+        if (finishedRef.current) return
+        finishedRef.current = true
         setRunning(false)
         setFinished(true)
         finishRef.current?.(consumed())

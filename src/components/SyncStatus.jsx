@@ -25,16 +25,23 @@ export default function SyncStatus({ state = 'local', onRetry }) {
 
   if (state === 'error') {
     return (
-      <button
-        type="button"
+      <div
         className="sync-status"
         data-state="error"
-        onClick={onRetry}
+        role="status"
+        aria-live="polite"
         title={title}
-        aria-label="Повторить сохранение"
       >
-        {content}
-      </button>
+        <button
+          type="button"
+          className="sync-status-retry"
+          onClick={onRetry}
+          aria-label="Повторить сохранение"
+          title={title}
+        >
+          {content}
+        </button>
+      </div>
     )
   }
 

@@ -364,6 +364,24 @@ button:not(:disabled) {
   background: rgba(255, 255, 255, 0.14);
 }
 
+.sync-status-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sync-status-retry:focus-visible {
+  outline: 2px solid var(--fp-color-ink-inverse);
+  outline-offset: 2px;
+}
+
 .sync-status:focus-visible {
   outline: 2px solid var(--fp-color-ink-inverse);
   outline-offset: 2px;

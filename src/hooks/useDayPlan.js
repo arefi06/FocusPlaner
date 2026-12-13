@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
-import { ITEM_TYPES, STATUS, STORAGE_KEY } from '../constants'
+import { ITEM_TYPES, MAX_TITLE_LENGTH, STATUS, STORAGE_KEY } from '../constants'
 import { clampDuration, createEmptyDay, createId, saveState, userCacheKey } from '../storage'
 import { todayKey } from '../utils/time'
+import { syncErrorMessage } from '../auth/errors'
 import { applyMerge, bootstrap, clearLocal } from '../data/planRepository'
 import { saveDay } from '../data/planRemote'
 
@@ -151,8 +152,15 @@ export function useDayPlan({
 
     savingRef.current = true
     setSyncState('saving')
-    const result = await saveDay(currentUserId, day, items)
-    savingRef.current = false
+
+    let result
+    try {
+      result = await saveDay(currentUserId, day, items)
+    } catch (error) {
+      result = { ok: false, error: syncErrorMessage(error) }
+    } finally {
+      savingRef.current = false
+    }
 
     if (result.ok) {
       if (pendingRef.current) {
@@ -350,7 +358,7 @@ export function useDayPlan({
       item: {
         id: createId(),
         type: type === ITEM_TYPES.BREAK ? ITEM_TYPES.BREAK : ITEM_TYPES.TASK,
-        title: String(title ?? '').trim() || 'Без названия',
+        title: (String(title ?? '').trim() || 'Без названия').slice(0, MAX_TITLE_LENGTH),
         durationMin: clampDuration(durationMin),
         status: STATUS.TODO,
         spentSec: 0,
@@ -363,7 +371,7 @@ export function useDayPlan({
     if (next.durationMin !== undefined) next.durationMin = clampDuration(next.durationMin)
     if (typeof next.title === 'string') {
       const trimmed = next.title.trim()
-      if (trimmed) next.title = trimmed
+      if (trimmed) next.title = trimmed.slice(0, MAX_TITLE_LENGTH)
       else delete next.title
     }
     dispatch({ type: 'updateItem', id, patch: next })

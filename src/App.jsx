@@ -140,12 +140,22 @@ export default function App() {
   }
 
   const handleSignOut = async () => {
-    plan.forgetLocal()
-    await auth.signOut()
-    setNotice({
-      id: Date.now(),
-      text: 'Вы вышли. План сохранён в аккаунте.',
-    })
+    try {
+      const result = await auth.signOut()
+      plan.forgetLocal()
+      setNotice({
+        id: Date.now(),
+        text:
+          result?.ok === false
+            ? 'Вы вышли на этом устройстве. План сохранён в аккаунте.'
+            : 'Вы вышли. План сохранён в аккаунте.',
+      })
+    } catch {
+      setNotice({
+        id: Date.now(),
+        text: 'Не удалось выйти. Проверьте сеть и попробуйте снова.',
+      })
+    }
   }
 
   const toast = notice ? (
