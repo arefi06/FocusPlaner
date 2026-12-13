@@ -25,7 +25,8 @@
   - `push` в `main`: `test` → `build` → `deploy` (GitHub Pages).
   - `deploy` использует environment `github-pages` и permissions `pages: write`,
     `id-token: write`.
-  - `build` дополнительно проверяет, что в `dist/index.html` есть
+  - `build` до сборки отклоняет `sb_secret_`/`service_role` в значениях secrets,
+    чтобы ключ не попал в `dist`; после сборки проверяет, что в `dist/index.html` есть
     `/FocusPlaner/assets/`, а в `dist` нет `sb_secret_`.
 - **Секреты:** `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY` — только имена;
   значения хранятся в GitHub Actions secrets и в логи не выводятся. `service_role`

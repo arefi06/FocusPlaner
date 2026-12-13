@@ -49,6 +49,16 @@ jobs:
           node-version: 24.21.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Проверить тип ключа Supabase
+        run: |
+          if [[ "$VITE_SUPABASE_URL" == *sb_secret_* || "$VITE_SUPABASE_URL" == *service_role* ]]; then
+            echo "::error::VITE_SUPABASE_URL содержит секретный ключ. Там должен быть только https://<project-ref>.supabase.co."
+            exit 1
+          fi
+          if [[ "$VITE_SUPABASE_PUBLISHABLE_KEY" == *sb_secret_* || "$VITE_SUPABASE_PUBLISHABLE_KEY" == *service_role* ]]; then
+            echo "::error::VITE_SUPABASE_PUBLISHABLE_KEY содержит sb_secret_/service_role. Нужен publishable key (sb_publishable_...) или legacy anon key."
+            exit 1
+          fi
       - run: pnpm build
       - name: Проверить base path и отсутствие секретов
         run: |
